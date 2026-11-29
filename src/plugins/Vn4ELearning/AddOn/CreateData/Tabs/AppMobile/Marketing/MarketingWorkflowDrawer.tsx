@@ -695,9 +695,10 @@ export default function MarketingWorkflowDrawer({
     const inkLine: 'detail' | 'thick' | 'none' = INK_LINES.find((v) => v === effectiveChoiceValues['ink-line'])
         || INK_LINES.find((v) => v === workflowOutputs['__ink-line-resolved']) || 'detail';
     const inkLineLegacy = !effectiveChoiceValues['ink-line'] && workflowOutputs['__ink-line-source'] === 'legacy';
-    /** Look cả video (`video-look`, retro 151 R9, 27/11/2026): default (quy tắc hiện tại) | cinematic (điện ảnh, chỉ khi chọn). */
-    const VIDEO_LOOKS = ['default', 'cinematic'] as const;
-    const videoLook: 'default' | 'cinematic' = VIDEO_LOOKS.find((v) => v === effectiveChoiceValues['video-look'])
+    /** Look cả video (`video-look`, retro 151 R9; 29/11/2026): cinematic-light (chỉ ánh sáng điện ảnh, mặc định video story/watch_talk mới)
+     *  | default (sáng high-key, video cũ) | cinematic (điện ảnh đầy đủ, chỉ khi chọn). */
+    const VIDEO_LOOKS = ['cinematic-light', 'default', 'cinematic'] as const;
+    const videoLook: 'cinematic-light' | 'default' | 'cinematic' = VIDEO_LOOKS.find((v) => v === effectiveChoiceValues['video-look'])
         || VIDEO_LOOKS.find((v) => v === workflowOutputs['__video-look-resolved']) || 'default';
     const castStyle = !atlasStyle && castStyles[castStyleChoice] ? castStyleChoice : '';
 
@@ -1848,16 +1849,19 @@ export default function MarketingWorkflowDrawer({
                                         onChange={(_, value) => { if (value) void handleSelectChoice('video-look', value); }}
                                         disabled={Boolean(savingChoice)} aria-label="Look video"
                                         sx={{'& .MuiToggleButton-root': {textTransform: 'none', fontWeight: 600, px: 1.5, py: 0.5}}}>
-                                        <ToggleButton value="default">Mặc định</ToggleButton>
-                                        <ToggleButton value="cinematic">Điện ảnh</ToggleButton>
+                                        <ToggleButton value="cinematic-light">Ánh sáng điện ảnh (mặc định)</ToggleButton>
+                                        <ToggleButton value="default">Sáng (high-key)</ToggleButton>
+                                        <ToggleButton value="cinematic">Điện ảnh đầy đủ</ToggleButton>
                                     </ToggleButtonGroup>
                                 </Stack>
                             )}
                             {renderEngine === 'threejs' && !atlasStyle && videoFormat !== 'showcase' && (
                                 <Typography variant="caption" sx={{display: 'block', mt: 0.75, color: 'text.secondary'}}>
                                     {videoLook === 'cinematic'
-                                        ? 'Điện ảnh: ánh sáng low-key có nguồn sáng thật, 1–3 hero shot dài có cú máy tiết lộ, nét nông, grain/LUT/haze, look-dev ánh sáng mỗi bối cảnh, hero prop chi tiết cho shot cận. Nên chọn nhân vật Designer + Không viền. '
-                                        : 'Mặc định: ánh sáng sáng high-key, shot ngắn 0,8–2 s (giữ chân tốt trên Shorts). '}
+                                        ? 'Điện ảnh đầy đủ: ánh sáng low-key có nguồn sáng thật, 1–3 hero shot dài có cú máy tiết lộ, nét nông, grain/LUT/haze, look-dev ánh sáng mỗi bối cảnh, hero prop chi tiết cho shot cận. Nên chọn nhân vật Designer + Không viền. '
+                                        : videoLook === 'cinematic-light'
+                                            ? 'Ánh sáng điện ảnh: chỉ đổi ánh sáng — đèn thật trong cảnh, có bóng và chiều sâu, look-dev mỗi bối cảnh, grain/LUT/bloom; nhịp shot 0,8–2 s, nét sâu, style nhân vật và viền giữ nguyên. '
+                                            : 'Sáng (high-key): ánh sáng sáng đều như các video trước 29/11/2026, shot ngắn 0,8–2 s. '}
                                     Chọn trước khi viết visual; đổi giữa chừng cần viết lại visual và HTML các beat.
                                 </Typography>
                             )}
