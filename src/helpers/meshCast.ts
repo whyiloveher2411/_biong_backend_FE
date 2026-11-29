@@ -10,7 +10,7 @@ export type MeshCastStatus = {state?: 'running' | 'failed' | 'done'; step?: stri
     started_at?: string; finished_at?: string; updated_at?: string; name?: string};
 export type MeshCastCharacter = {code: string; name: string; note?: string; height_m?: number; archived?: boolean; building?: boolean; views?: string[];
     vertices?: number; triangles?: number; pack_bytes?: number; warnings?: string[]; uncolored_share?: number; created_at?: string; updated_at?: string;
-    status?: MeshCastStatus; thumb?: string};
+    status?: MeshCastStatus; thumb?: string; source?: 'model'; model?: string; textured?: boolean};
 type Res = {success: boolean; message?: string | {content?: string}; characters?: MeshCastCharacter[]; status?: MeshCastStatus; item?: MeshCastCharacter | null;
     log_tail?: string; pack?: string; views?: Record<string, string>};
 
@@ -21,7 +21,7 @@ export function meshCastRequest(operation: string, data: Record<string, unknown>
 }
 
 /** Tạo nhân vật: một bảng nhiều góc (sheet) hoặc từng ảnh front/back/left/right. Server dựng ở nền, trả status. */
-export async function meshCastCreate(fields: {code: string; name: string; height: number; order?: string; replace?: boolean}, files: Partial<Record<'sheet' | 'front' | 'back' | 'left' | 'right', File>>): Promise<Res> {
+export async function meshCastCreate(fields: {code: string; name: string; height?: number; order?: string; replace?: boolean}, files: Partial<Record<'sheet' | 'front' | 'back' | 'left' | 'right' | 'model', File>>): Promise<Res> {
     const form = new FormData();
     form.append('operation', 'create');
     Object.entries(fields).forEach(([k, v]) => { if (v !== undefined && v !== '') form.append(k, String(v)); });
@@ -38,6 +38,7 @@ export const MESH_CAST_STEPS: Record<string, string> = {
     views: 'Tách nền + chuẩn hoá ảnh các góc',
     shape: 'Dựng khối 3D từ ảnh (Hunyuan3D-2mv, chạy trên máy)',
     rig: 'Tô màu từ ảnh, dò khớp, gắn xương + trọng số da (Blender)',
+    model: 'Nhập model, nhận khung xương + màu/texture (Blender)',
     pack: 'Đóng gói cho beat',
 };
 
@@ -48,7 +49,7 @@ export function meshCastCodeFrom(name: string): string {
 }
 
 export function meshCastUsage(code: string): string {
-    return `// một lần trong init (mã là chuỗi cố định, CMS tự nạp gói):\nconst p = THREE.SVMeshCast.create('${code}', {});\nscene.add(p.root);\n// mỗi frame: động tác Mixamo trong kho, như nhân vật Character Designer\nSVMocap.timeline(p, [{clip: 'mx_idle', at: 0}, {clip: 'mx_walk', at: 2, fade: 0.4}], t, {});\np.root.position.set(x, 0, z); p.root.rotation.y = heading;`;
+    return `// một lần trong init (mọi nhân vật gọi cùng một cách, mã là chuỗi cố định, CMS tự nạp):\nconst p = SVPeople.create('${code}', THREE, {});\nscene.add(p.root);\n// mỗi frame: động tác Mixamo trong kho\nSVMocap.timeline(p, [{clip: 'mx_idle', at: 0}, {clip: 'mx_walk', at: 2, fade: 0.4}], t, {});\np.root.position.set(x, 0, z); p.root.rotation.y = heading;\n\n// Visual của beat: CAST: ${code}`;
 }
 
 /** Xem trước sống: kéo để xoay, phát một clip SVMocap (hoặc tư thế nghỉ khi clip rỗng); xem xương bằng skeleton=true. */

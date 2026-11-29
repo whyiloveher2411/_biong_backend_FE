@@ -25,7 +25,107 @@ type Props = {
     beatId?: string;
     /** Short video id — cần khi beat dùng model 3D (asset config same-origin). */
     shortVideoId?: number;
+    /** Instance nằm TRONG preview toàn video (không tự ẩn khi preview toàn video che khung chỉnh beat). */
+    inWholePreview?: boolean;
+    /** Vị trí beat trong video: beat lẻ chạy ở origin loopback thứ ba (tiến trình riêng), xem isolatedBeatFrameOrigin. */
+    frameSlot?: number;
 };
+
+// Preview-only speed flag, injected at the top of <head> so it is set before the beat builds its scene. While the CMS
+// plays, scrubs, or the beat builds, THREE.SVHold skips its exact skin-vs-prop clearance pass — about 85 % of a frame in
+// hand-held beats (≈1 s per frame in v154), which dropped the picture below 1 fps. Once the playhead rests (pause, end
+// of a scrub, or load in the beat editor) the flag is cleared and that frame is drawn again exactly. Render, QC and
+// beat-live never set it, so exported frames are unchanged. Pre-mounted whole-preview beats skip the settle on load:
+// they share a renderer process with the beat that is playing.
+function previewFastFlag(settleOnLoad: boolean): string {
+    return `<script>(function () {
+    var playing = false, last = null, timer = 0, own = false;
+    window.__SV_PREVIEW_FAST = true;
+    function settle() {
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+            if (playing) return;
+            window.__SV_PREVIEW_FAST = false;
+            own = true;
+            try { dispatchEvent(new CustomEvent('hf-seek', { detail: last || { time: 0 } })); } finally { own = false; }
+        }, 250);
+    }
+    addEventListener('hf-seek', function (e) {
+        if (own) return;
+        var prev = last; last = e.detail;
+        if (playing) return;
+        if (prev && last && prev.time === last.time && window.__SV_PREVIEW_FAST === false) return;
+        window.__SV_PREVIEW_FAST = true;
+        if (prev) settle();
+    }, true);
+    addEventListener('hf-model-audio-playback', function (e) {
+        var next = !!(e.detail && e.detail.playing);
+        if (next === playing) return;
+        playing = next;
+        if (playing) { clearTimeout(timer); window.__SV_PREVIEW_FAST = true; } else settle();
+    }, true);
+    ${settleOnLoad ? "addEventListener('load', function () { if (!playing) settle(); });" : ''}
+})();</script>`;
+}
+export function withPreviewFastFlag(html: string, settleOnLoad = true): string {
+    const flag = previewFastFlag(settleOnLoad);
+    return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, tag => tag + flag) : flag + html;
+}
+
+/**
+ * Origin chạy iframe beat ở TIẾN TRÌNH RIÊNG: srcdoc cùng origin chạy trên luồng chính của CMS, dựng một beat
+ * Three.js mất vài giây (video 154: 9–14 s) nên kéo timeline sang beat khác làm cả trang đơ. Tên loopback còn lại
+ * (localhost ↔ 127.0.0.1) là site khác → Chrome tách tiến trình, mà vẫn là mạng cục bộ nên tải được
+ * /three.min.js, /sv-material-packs (iframe sandbox origin "null" bị Local Network Access chặn). Host khác
+ * (tunnel…) và môi trường test giữ srcdoc cùng origin như cũ.
+ */
+// IPv6 loopback ([::1]) is a third site next to localhost / 127.0.0.1: odd beats go there (when the dev server listens on
+// it) so the beat that is playing and the next one being built run in different renderer processes, in parallel.
+// In one process the pre-mounted beat took ~22 s to build next to a playing beat (4–5 s alone) and playback stalled.
+let loopbackV6: boolean | null = null;
+function probeLoopbackV6(loc: { protocol: string; hostname: string; port: string }) {
+    if (loopbackV6 !== null || process.env.NODE_ENV === 'test' || typeof fetch !== 'function') return;
+    if (loc.hostname !== 'localhost' && loc.hostname !== '127.0.0.1') return;
+    loopbackV6 = false;
+    fetch(`${loc.protocol}//[::1]${loc.port ? `:${loc.port}` : ''}/beat-frame.html`, { mode: 'no-cors', cache: 'no-store' })
+        .then(() => { loopbackV6 = true; }, () => { loopbackV6 = false; });
+}
+if (typeof window !== 'undefined') probeLoopbackV6(window.location);
+
+export function isolatedBeatFrameOrigin(loc: { protocol: string; hostname: string; port: string } = window.location, slot = 0): string | null {
+    if (process.env.NODE_ENV === 'test') return null;
+    const other = loc.hostname === 'localhost' ? '127.0.0.1' : loc.hostname === '127.0.0.1' ? 'localhost' : null;
+    if (!other) return null;
+    const host = slot % 2 === 1 && loopbackV6 ? '[::1]' : other;
+    return `${loc.protocol}//${host}${loc.port ? `:${loc.port}` : ''}`;
+}
+
+/**
+ * Preview toàn video đang che khung chỉnh beat của video nào. Mọi iframe beat dùng chung MỘT tiến trình (origin
+ * loopback còn lại), nên khi preview toàn video phát, iframe của khung chỉnh beat bên dưới (bị che, nhưng vẫn đổi
+ * beat theo đầu phát) làm mỗi beat phải dựng hai lần → phát bị khựng ở mỗi lần đổi beat. Khung chỉnh beat bỏ iframe
+ * trong lúc bị che.
+ */
+const wholePreviewCovering = new Set<number>();
+const WHOLE_PREVIEW_EVENT = 'sv-whole-preview-visible';
+export function setWholePreviewCovering(videoId: number, covering: boolean): void {
+    if (covering) wholePreviewCovering.add(videoId); else wholePreviewCovering.delete(videoId);
+    document.dispatchEvent(new CustomEvent(WHOLE_PREVIEW_EVENT, { detail: { videoId, covering } }));
+}
+function useWholePreviewCovering(videoId: number, enabled: boolean): boolean {
+    const [covering, setCovering] = React.useState(() => enabled && wholePreviewCovering.has(videoId));
+    React.useEffect(() => {
+        if (!enabled) { setCovering(false); return undefined; }
+        setCovering(wholePreviewCovering.has(videoId));
+        const on = (event: Event) => {
+            const d = (event as CustomEvent).detail;
+            if (d?.videoId === videoId) setCovering(Boolean(d.covering));
+        };
+        document.addEventListener(WHOLE_PREVIEW_EVENT, on);
+        return () => document.removeEventListener(WHOLE_PREVIEW_EVENT, on);
+    }, [videoId, enabled]);
+    return covering;
+}
 
 /** Hash ngắn cho chuỗi — dùng làm phần `key` của iframe (tránh key khổng lồ). */
 function quickHash(input: string): string {
@@ -79,7 +179,8 @@ export function detectAuthoredSize(html: string): { w: number; h: number } | nul
  * (`timeSec`). Đặt TRONG khung geometry của editor nên zoom/pan + kéo timeline
  * (playhead) đều áp dụng lên preview.
  */
-export default function BeatHtmlMotionPreview({ html, timeSec, durationSec, beatId, shortVideoId = 0, playing=false, onReady, publicAssets }: Props) {
+export default function BeatHtmlMotionPreview({ html, timeSec, durationSec, beatId, shortVideoId = 0, playing=false, onReady, publicAssets, inWholePreview = false, frameSlot = 0 }: Props) {
+    const coveredByWholePreview = useWholePreviewCovering(shortVideoId, !inWholePreview && !publicAssets && shortVideoId > 0);
     const containerRef = React.useRef<HTMLDivElement | null>(null);
     const iframeRef = React.useRef<HTMLIFrameElement | null>(null);
     const latestTimeRef = React.useRef(0);
@@ -90,22 +191,44 @@ export default function BeatHtmlMotionPreview({ html, timeSec, durationSec, beat
 
     const duration = Math.max(0.2, Number(durationSec) || 0.2);
     const assetRevision = useModel3dBeatAssetRevision(shortVideoId, beatId || '');
+    // Chosen once per mount: a later IPv6 probe result must not move a built beat to another origin (rebuild).
+    const [isolatedOrigin] = React.useState(() => (publicAssets ? null : isolatedBeatFrameOrigin(window.location, frameSlot)));
+    // Bridged = the iframe document is not reachable from here: seek / playback / ready go by postMessage.
+    const bridged = Boolean(publicAssets) || Boolean(isolatedOrigin);
     const srcDoc = React.useMemo(() => {
         const raw = String(html || '');
         // Beat dùng asset library → dùng bundle Three.js r186 cùng bộ render,
         // và đổi 2 thẻ assets/ tương đối sang URL same-origin có token.
         const localized = localizeImportHtmlExternalScripts(raw);
         const withAssets = localizeImportHtmlAssetScripts(localized, { shortVideoId, beatId, revision: assetRevision, publicAssets });
-        const normalized = ensureImportHtmlDataDuration(withAssets, duration);
-        if (!publicAssets) return normalized;
+        const normalized = withPreviewFastFlag(ensureImportHtmlDataDuration(withAssets, duration), !inWholePreview);
+        if (!bridged) return normalized;
+        // Seeks are coalesced: the parent posts one per animation frame while playing, and a Three.js beat in its
+        // own process renders slower than that. Dispatching every queued message built a backlog (picture lagging
+        // the audio and still moving long after pause); draining the queue and rendering only the newest time
+        // per frame keeps the picture on the clock.
         const bridge = `<script>
-            addEventListener('message', function(event) {
-                if (event.source !== parent) return;
-                var data = event.data || {};
-                if (data.type === 'hf-seek' || data.type === 'hf-model-audio-playback') {
-                    dispatchEvent(new CustomEvent(data.type, { detail: data.detail }));
+            (function () {
+                var pendingSeek = null, scheduled = false;
+                function flushSeek() {
+                    scheduled = false;
+                    if (pendingSeek === null) return;
+                    var detail = pendingSeek; pendingSeek = null;
+                    dispatchEvent(new CustomEvent('hf-seek', { detail: detail }));
                 }
-            });
+                addEventListener('message', function(event) {
+                    if (event.source !== parent) return;
+                    var data = event.data || {};
+                    if (data.type === 'hf-seek') {
+                        pendingSeek = data.detail;
+                        // rAF, with a timer fallback: a hidden (pre-mounted) frame may get no animation frames.
+                        if (!scheduled) { scheduled = true; requestAnimationFrame(flushSeek); setTimeout(flushSeek, 100); }
+                    } else if (data.type === 'hf-model-audio-playback') {
+                        flushSeek();
+                        dispatchEvent(new CustomEvent(data.type, { detail: data.detail }));
+                    }
+                });
+            })();
             addEventListener('load', async function() {
                 var root = document.documentElement;
                 if (${/\bAssets\.start\s*\(/.test(withAssets)}
@@ -128,7 +251,7 @@ export default function BeatHtmlMotionPreview({ html, timeSec, durationSec, beat
             ? normalized.replace(/<\/body>/i, tag => bridge + tag)
             : normalized + bridge;
 
-    }, [html, duration, shortVideoId, beatId, assetRevision, publicAssets]);
+    }, [html, duration, shortVideoId, beatId, assetRevision, publicAssets, bridged, inWholePreview]);
     const authored = React.useMemo(() => detectAuthoredSize(String(html || '')), [html]);
 
     // Đổi beat / đổi nội dung HTML → đổi key để React tạo iframe MỚI (buộc reload
@@ -153,34 +276,46 @@ export default function BeatHtmlMotionPreview({ html, timeSec, durationSec, beat
     const seek = React.useCallback((time: number) => {
         const clamped = Math.max(0, Math.min(duration, Number(time) || 0));
         latestTimeRef.current = clamped;
-        if (publicAssets) {
+        if (bridged) {
             iframeRef.current?.contentWindow?.postMessage({ type: 'hf-seek', detail: { time: clamped } }, '*');
         } else {
             seekCustomHtmlIframe(iframeRef.current, clamped);
         }
-    }, [duration, publicAssets]);
+    }, [duration, bridged]);
 
     React.useEffect(() => {
         seek(timeSec);
     }, [timeSec, seek, srcDoc]);
 
     const setPlayback = React.useCallback((value: boolean) => {
-        if (publicAssets) {
+        if (bridged) {
             iframeRef.current?.contentWindow?.postMessage({ type: 'hf-model-audio-playback', detail: { playing: value } }, '*');
         } else {
             setModelAudioPlayback(iframeRef.current, value);
         }
-    }, [publicAssets]);
+    }, [bridged]);
     React.useEffect(() => {
         setPlayback(playing);
         return () => setPlayback(false);
     }, [playing, srcDoc, setPlayback]);
     const onReadyRef = React.useRef(onReady);
     onReadyRef.current = onReady;
+    const srcDocRef = React.useRef(srcDoc); srcDocRef.current = srcDoc;
     React.useEffect(() => {
-        if (!publicAssets) return;
+        if (!bridged) return;
         const ready = (event: MessageEvent) => {
-            if (event.source === iframeRef.current?.contentWindow && event.data?.type === 'public-beat-ready') {
+            if (event.source !== iframeRef.current?.contentWindow) return;
+            // Isolated host page (public/beat-frame.html) is up: hand it this beat's document.
+            if (isolatedOrigin && event.origin === isolatedOrigin && event.data?.type === 'sv-beat-frame-ready') {
+                iframeRef.current?.contentWindow?.postMessage({ type: 'sv-beat-html', html: srcDocRef.current }, isolatedOrigin);
+                return;
+            }
+            if (isolatedOrigin && event.origin === isolatedOrigin && event.data?.type === 'sv-beat-error') {
+                // eslint-disable-next-line no-console
+                console.error(`[beat ${beatId || '?'}] ${event.data.message}${event.data.source ? ` (${event.data.source}:${event.data.line})` : ''}`);
+                return;
+            }
+            if (event.data?.type === 'public-beat-ready') {
                 setPlayback(playingRef.current);
                 seek(latestTimeRef.current);
                 onReadyRef.current?.();
@@ -188,7 +323,7 @@ export default function BeatHtmlMotionPreview({ html, timeSec, durationSec, beat
         };
         window.addEventListener('message', ready);
         return () => window.removeEventListener('message', ready);
-    }, [publicAssets, seek, setPlayback]);
+    }, [bridged, isolatedOrigin, seek, setPlayback, beatId]);
 
     const fitScale = authored && size.w > 0 && size.h > 0
         ? Math.min(size.w / authored.w, size.h / authored.h)
@@ -225,17 +360,18 @@ export default function BeatHtmlMotionPreview({ html, timeSec, durationSec, beat
                 pointerEvents: 'none',
             }}
         >
-            <Box
+            {coveredByWholePreview ? null : <Box
                 component="iframe"
                 key={iframeKey}
                 ref={iframeRef}
                 title="HTML motion beat"
-                srcDoc={srcDoc}
+                src={isolatedOrigin ? `${isolatedOrigin}/beat-frame.html` : undefined}
+                srcDoc={isolatedOrigin ? undefined : srcDoc}
                 sandbox={publicAssets ? "allow-scripts" : undefined}
-                allow={publicAssets ? "autoplay *" : undefined}
+                allow={bridged ? "autoplay *" : undefined}
                 scrolling="no"
                 onLoad={() => {
-                    if (publicAssets) return;
+                    if (bridged) return;
                     setModelAudioPlayback(iframeRef.current,playing); seek(latestTimeRef.current);
                     const iframe=iframeRef.current, doc=iframe?.contentDocument;
                     if(!doc)return;
@@ -265,7 +401,7 @@ export default function BeatHtmlMotionPreview({ html, timeSec, durationSec, beat
                     bgcolor: 'common.black',
                     pointerEvents: 'none',
                 }}
-            />
+            />}
         </Box>
     );
 }

@@ -3,7 +3,7 @@ import {prepareTimelineAudioRange} from 'helpers/timelineAudioReadiness';
 import { Box, Alert, Button } from '@mui/material';
 import { useVoiceMedia, voicePreviewUrl } from 'helpers/timelineVoice';
 import type { BeatMap, BeatImageEntry } from './agentVideoBeatMap';
-import BeatHtmlMotionPreview from './BeatHtmlMotionPreview';
+import BeatHtmlMotionPreview, { setWholePreviewCovering } from './BeatHtmlMotionPreview';
 import StoryOverlay, { type StoryOverlayData } from './StoryOverlay';
 type Props = {
     videoId: number;
@@ -25,6 +25,9 @@ type Props = {
     /** voice-mode caption + chữ xuyên suốt (HUD) — CMS vẽ như lớp phủ khi render. */
     storyOverlay?: StoryOverlayData | null;
 };
+/** Current beat + ONE pre-mounted next beat: every beat iframe shares one renderer process (the other loopback
+ *  origin), so preparing two at once made each take ~2x longer and stalled playback at every beat change. */
+const PRELOAD_WINDOW = 2;
 /** A separate whole-video clock: beat-local controls retain their stop-at-end behaviour. */
 export default function ShortVideoAgentWholePreview({ videoId, beatMap, beatHtml, beatImage, audioUrl, beatAudio, publicAssets, publicAudioStart, storyOverlay }: Props) {
     const initialTime = publicAssets ? beatMap?.sections[0]?.startSec ?? 0 : 0;
@@ -49,9 +52,11 @@ export default function ShortVideoAgentWholePreview({ videoId, beatMap, beatHtml
         document.dispatchEvent(new CustomEvent('timeline-audio-playhead', { detail: { videoId, time: seconds, playing: running, soundPlaying: soundRunning, origin: 'user', source: 'whole' } }));
     }, [videoId]);
     const [warm, setWarm] = React.useState<Record<string, string>>({});
+    // While this preview covers the beat editor, the editor drops its own beat iframe (shared renderer process).
+    React.useEffect(() => { if (publicAssets) return undefined; setWholePreviewCovering(videoId, visible); return () => setWholePreviewCovering(videoId, false); }, [videoId, visible, publicAssets]);
     // Hiding unmounts the beat iframes, so their readiness no longer holds.
     React.useEffect(() => { if (!visible) { ready.current.clear(); setWarm({}); } }, [visible]);
-    React.useEffect(() => { const retained = new Set(sections.slice(index, index + 3).map(b => b.id)); ready.current.forEach((_, id) => { if (!retained.has(id))
+    React.useEffect(() => { const retained = new Set(sections.slice(index, index + PRELOAD_WINDOW).map(b => b.id)); ready.current.forEach((_, id) => { if (!retained.has(id))
         ready.current.delete(id); }); }, [index, sections]);
     const pause = React.useCallback(() => { ++generation.current;control.current.playing = false; audioRefs.current.forEach(a => a.pause()); }, []);
     const playPublic = React.useCallback(() => {
@@ -201,7 +206,7 @@ export default function ShortVideoAgentWholePreview({ videoId, beatMap, beatHtml
         }}>{time >= duration ? 'Phát lại' : 'Phát'}</Button> : null}
         {visible && !publicAssets ? <Button size="small" variant="contained" sx={{ position: 'absolute', top: 8, right: 8, zIndex: 2 }} onClick={() => { pause(); publish(control.current.time, false); setVisible(false); }}>Trở về chỉnh beat</Button> : null}
         {visible ? <StoryOverlay data={storyOverlay} sections={sections} time={time}/> : null}
-        {sections.slice(index, index + 3).map((beat, offset) => {
+        {sections.slice(index, index + PRELOAD_WINDOW).map((beat, offset) => {
             const order = index + offset + 1;
             const html = beatHtml[beat.id]?.html;
             const signature = html || beatImage[beat.id]?.image_url || 'empty';
@@ -212,8 +217,11 @@ export default function ShortVideoAgentWholePreview({ videoId, beatMap, beatHtml
             // opening the timeline or pressing Play never initialises several Three.js beats at once.
             const head = sections[index], headSignature = head ? beatHtml[head.id]?.html || beatImage[head.id]?.image_url || 'empty' : '';
             const mountVisual = visible && (offset === 0 || (!!head && warm[head.id] === headSignature));
-            return <Box key={beat.id} sx={{ position: 'absolute', inset: 0, visibility: visible && offset === 0 ? 'visible' : 'hidden', pointerEvents: offset === 0 ? 'auto' : 'none' }}>
-                {mountVisual ? (html ? <BeatHtmlMotionPreview publicAssets={publicAssets} html={html} timeSec={offset === 0 ? Math.max(0, time - beat.startSec) : 0} durationSec={beat.endSec - beat.startSec} beatId={beat.id} shortVideoId={videoId} playing={playing && !buffering && offset === 0} onReady={markReady}/> : <img src={beatImage[beat.id]?.image_url || ''} alt={beat.id} onLoad={markReady} style={{ width: '100%', height: '100%', objectFit: 'contain' }}/>) : null}
+            // Pre-mounted next beats stay "visible" under the current one (opacity 0, lower layer), not
+            // visibility:hidden: Chrome throttles hidden cross-origin frames (the beat iframes run on the other
+            // loopback origin, see isolatedBeatFrameOrigin) and a hidden next beat took ~40 s instead of ~10 s.
+            return <Box key={beat.id} sx={{ position: 'absolute', inset: 0, visibility: visible ? 'visible' : 'hidden', opacity: offset === 0 ? 1 : 0, zIndex: offset === 0 ? 1 : 0, pointerEvents: offset === 0 ? 'auto' : 'none' }}>
+                {mountVisual ? (html ? <BeatHtmlMotionPreview inWholePreview frameSlot={index + offset} publicAssets={publicAssets} html={html} timeSec={offset === 0 ? Math.max(0, time - beat.startSec) : 0} durationSec={beat.endSec - beat.startSec} beatId={beat.id} shortVideoId={videoId} playing={playing && !buffering && offset === 0} onReady={markReady}/> : <img src={beatImage[beat.id]?.image_url || ''} alt={beat.id} onLoad={markReady} style={{ width: '100%', height: '100%', objectFit: 'contain' }}/>) : null}
                 {mountVisual && !html && !beatImage[beat.id]?.image_url ? <EmptyReady onReady={markReady}/> : null}
                 {url ? <Voice key={url} url={url} videoId={videoId} publicPlayback={Boolean(publicAssets)} register={a => {
                     if (a) audioRefs.current.set(beat.id, a);

@@ -1,4 +1,5 @@
 import React from 'react';
+import CharacterTags from './CharacterTags';
 import {Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, LinearProgress, MenuItem, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography} from '@mui/material';
 import AddOutlinedIcon from '@mui/icons-material/AddOutlined';
 import {fetchSource} from 'helpers/visualLibrary';
@@ -16,12 +17,15 @@ function statusChip(c: MeshCastCharacter) {
     return null;
 }
 
-function CreateDialog({open, onClose, onCreated}: {open: boolean; onClose: () => void; onCreated: (code: string) => void}) {
+function CreateDialog({open, kind = 'photo', onClose, onCreated}: {open: boolean; kind?: 'photo' | 'model'; onClose: () => void; onCreated: (code: string) => void}) {
+    const isModel = kind === 'model', prefix = isModel ? 'nvm_' : 'nva_', codeRe = isModel ? /^nvm_[a-z0-9_]{2,60}$/ : /^nva_[a-z0-9_]{2,60}$/;
+    const [modelFile, setModelFile] = React.useState<File | null>(null);
     const [name, setName] = React.useState(''), [code, setCode] = React.useState(''), [codeTouched, setCodeTouched] = React.useState(false);
-    const [height, setHeight] = React.useState('1.65'), [mode, setMode] = React.useState<'sheet' | 'single'>('sheet'), [order, setOrder] = React.useState('');
+    const [height, setHeight] = React.useState(isModel ? '' : '1.65'), [mode, setMode] = React.useState<'sheet' | 'single'>('sheet'), [order, setOrder] = React.useState('');
     const [files, setFiles] = React.useState<Partial<Record<Role, File>>>({}), [previews, setPreviews] = React.useState<Partial<Record<Role, string>>>({});
     const [busy, setBusy] = React.useState(false), [error, setError] = React.useState('');
-    React.useEffect(() => { if (!codeTouched) setCode(meshCastCodeFrom(name)); }, [name, codeTouched]);
+    React.useEffect(() => { if (!codeTouched) setCode(meshCastCodeFrom(name).replace(/^nva_/, prefix)); }, [name, codeTouched, prefix]);
+    React.useEffect(() => { setHeight(isModel ? '' : '1.65'); setCodeTouched(false); }, [isModel]);
     const pick = (role: Role, f: File | undefined) => {
         setFiles((x) => ({...x, [role]: f}));
         setPreviews((x) => { if (x[role]) URL.revokeObjectURL(x[role] as string); return {...x, [role]: f ? URL.createObjectURL(f) : undefined}; });
@@ -30,30 +34,40 @@ function CreateDialog({open, onClose, onCreated}: {open: boolean; onClose: () =>
     const submit = async () => {
         setBusy(true); setError('');
         try {
-            const send = mode === 'sheet' ? {sheet: files.sheet} : {front: files.front, right: files.right, back: files.back, left: files.left};
-            const res = await meshCastCreate({code, name: name || code, height: Number(height), order: mode === 'sheet' ? order : ''}, send);
+            const send = isModel ? {model: modelFile || undefined} : mode === 'sheet' ? {sheet: files.sheet} : {front: files.front, right: files.right, back: files.back, left: files.left};
+            const res = await meshCastCreate({code, name: name || code, ...(height.trim() ? {height: Number(height)} : {}), order: !isModel && mode === 'sheet' ? order : ''}, send);
             if (!res.success) throw new Error(meshCastMessage(res));
             onCreated(code); onClose();
-            setName(''); setCode(''); setCodeTouched(false); setFiles({}); setPreviews({});
+            setName(''); setCode(''); setCodeTouched(false); setFiles({}); setPreviews({}); setModelFile(null);
         } catch (e) { setError(e instanceof Error ? e.message : 'Không tạo được nhân vật.'); } finally { setBusy(false); }
     };
-    const ready = /^nva_[a-z0-9_]{2,60}$/.test(code) && (mode === 'sheet' ? !!files.sheet : !!files.front) && Number(height) >= 0.4 && Number(height) <= 3;
+    const heightOk = (isModel && !height.trim()) || (Number(height) >= 0.4 && Number(height) <= 3);
+    const ready = codeRe.test(code) && (isModel ? !!modelFile : mode === 'sheet' ? !!files.sheet : !!files.front) && heightOk;
     return <Dialog open={open} onClose={busy ? undefined : onClose} maxWidth="md" fullWidth>
-        <DialogTitle>Tạo nhân vật từ ảnh các góc</DialogTitle>
+        <DialogTitle>{isModel ? 'Nhập nhân vật từ model GLB/FBX' : 'Tạo nhân vật từ ảnh các góc'}</DialogTitle>
         <DialogContent>
             <Stack spacing={2} sx={{pt: 1}}>
-                <Alert severity="info">
+                {isModel ? <Alert severity="info">
+                    Chọn file <b>.glb, .fbx, .gltf hoặc .obj</b> của một nhân vật. Texture để rời (thư mục ảnh, .fbm, .bin) thì nén <b>model + thư mục ảnh thành một file .zip</b> rồi chọn file zip.
+                    Model đã có khung xương (Mixamo, Unreal, Blender…) được dùng luôn, tư thế T hay A đều được; chưa có xương thì máy tự gắn xương (cần tư thế chữ T/A).
+                    Màu/texture giữ như model gốc, chạy mọi động tác Mixamo trong kho. Mất vài giây tới một phút. Model tải trên mạng: nhớ kiểm giấy phép và ghi nguồn.
+                </Alert> : <Alert severity="info">
                     Ảnh tốt nhất: <b>một nhân vật toàn thân, tư thế chữ T</b> (hai tay dang ngang, hai chân hơi tách), nền trơn sáng, không chữ, cùng tỉ lệ ở mọi góc.
                     Bảng 3–5 góc trong một ảnh (trước, nghiêng, sau, nghiêng) được tự tách và tự đoán hướng. Máy tự dựng khối 3D, tô màu theo ảnh, gắn xương và
                     trọng số da để chạy được mọi động tác Mixamo trong kho. Mất khoảng 3–8 phút, chạy hoàn toàn trên máy này (ảnh không gửi đi đâu).
-                </Alert>
+                </Alert>}
                 {error && <Alert severity="error">{error}</Alert>}
                 <Stack direction={{xs: 'column', sm: 'row'}} spacing={1.5}>
                     <TextField label="Tên nhân vật" value={name} onChange={(e) => setName(e.target.value)} fullWidth size="small" placeholder="Shipper Lan"/>
                     <TextField label="Mã" value={code} onChange={(e) => { setCodeTouched(true); setCode(e.target.value.toLowerCase()); }} size="small" sx={{minWidth: 240}}
-                        error={!!code && !/^nva_[a-z0-9_]{2,60}$/.test(code)} helperText="nva_<chữ thường, số, _>"/>
-                    <TextField label="Cao (m)" value={height} onChange={(e) => setHeight(e.target.value)} size="small" type="number" inputProps={{step: 0.01, min: 0.4, max: 3}} sx={{width: 110}}/>
+                        error={!!code && !codeRe.test(code)} helperText={`${prefix}<chữ thường, số, _>`}/>
+                    <TextField label="Cao (m)" value={height} onChange={(e) => setHeight(e.target.value)} size="small" type="number" inputProps={{step: 0.01, min: 0.4, max: 3}} sx={{width: 130}}
+                        placeholder={isModel ? 'theo model' : undefined} helperText={isModel ? 'trống = theo model' : undefined}/>
                 </Stack>
+                {isModel ? <Box component="label" sx={{border: '1px dashed', borderColor: modelFile ? 'primary.main' : 'divider', borderRadius: 1.5, p: 2, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.75, bgcolor: '#F4F6F8'}}>
+                    <input type="file" accept=".glb,.gltf,.fbx,.obj,.zip,model/gltf-binary,application/zip" hidden onChange={(e) => setModelFile(e.target.files?.[0] || null)} data-mesh-cast-role="model"/>
+                    <Typography variant="body2" fontWeight={600}>{modelFile ? `${modelFile.name} · ${(modelFile.size / 1048576).toFixed(1)} MB` : 'Bấm để chọn file model *'}</Typography>
+                </Box> : <>
                 <ToggleButtonGroup size="small" exclusive value={mode} onChange={(_, v) => v && setMode(v)}>
                     <ToggleButton value="sheet">Một ảnh bảng nhiều góc</ToggleButton>
                     <ToggleButton value="single">Từng ảnh riêng</ToggleButton>
@@ -73,6 +87,7 @@ function CreateDialog({open, onClose, onCreated}: {open: boolean; onClose: () =>
                     <MenuItem value="front,right,back">Trước, nghiêng phải, sau</MenuItem>
                     <MenuItem value="front,back">Trước, sau</MenuItem>
                 </TextField>}
+                </>}
             </Stack>
         </DialogContent>
         <DialogActions>
@@ -82,7 +97,7 @@ function CreateDialog({open, onClose, onCreated}: {open: boolean; onClose: () =>
     </Dialog>;
 }
 
-function Detail({c, runtime, mocap, onClose, onChanged}: {c: MeshCastCharacter | null; runtime: string; mocap?: MocapData; onClose: () => void; onChanged: () => void}) {
+function Detail({c, runtime, mocap, onClose, onChanged, onBookChanged}: {c: MeshCastCharacter | null; runtime: string; mocap?: MocapData; onClose: () => void; onChanged: () => void; onBookChanged?: () => void}) {
     const [pack, setPack] = React.useState(''), [views, setViews] = React.useState<Record<string, string>>({}), [clip, setClip] = React.useState('mx_idle');
     const [skeleton, setSkeleton] = React.useState(false), [html, setHtml] = React.useState(''), [error, setError] = React.useState(''), [log, setLog] = React.useState('');
     const done = !!c && !c.building && c.status?.state !== 'running' && c.status?.state !== 'failed';
@@ -104,6 +119,7 @@ function Detail({c, runtime, mocap, onClose, onChanged}: {c: MeshCastCharacter |
         else go('');
         return () => { active = false; };
     }, [c, pack, runtime, mocap, clip, skeleton]);
+    const isModel = c?.source === 'model' || (c?.code || '').startsWith('nvm_');
     const rebuild = async (from: string) => {
         if (!c) return;
         const r = await meshCastRequest('rebuild', {code: c.code, name: c.name, ...(c.height_m ? {height: c.height_m} : {}), from});
@@ -132,7 +148,11 @@ function Detail({c, runtime, mocap, onClose, onChanged}: {c: MeshCastCharacter |
                             : done ? <CircularProgress size={28}/> : <Typography variant="body2" sx={{color: 'text.secondary'}}>Chưa dựng xong.</Typography>}
                     </Box>
                     <Stack spacing={1}>
-                        <Typography variant="subtitle2">Ảnh các góc (đã tách nền)</Typography>
+                        {isModel ? <>
+                            <Typography variant="subtitle2">Model gốc</Typography>
+                            {c?.thumb && <Box component="img" src={c.thumb} alt="" sx={{width: '100%', aspectRatio: '1', objectFit: 'contain', bgcolor: '#F4F6F8', borderRadius: 1}}/>}
+                            <Typography variant="caption" sx={{color: 'text.secondary'}}>{c?.model} · {c?.textured ? 'giữ texture của model' : 'màu theo vật liệu của model'} · {String((c as {generator?: {rig?: string}} | null)?.generator?.rig || '')}</Typography>
+                        </> : <Typography variant="subtitle2">Ảnh các góc (đã tách nền)</Typography>}
                         <Box sx={{display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 1}}>
                             {Object.entries(views).map(([k, u]) => <Box key={k} sx={{bgcolor: '#F4F6F8', borderRadius: 1, p: 0.5, textAlign: 'center'}}>
                                 <Box component="img" src={u} alt={k} sx={{width: '100%', aspectRatio: '1', objectFit: 'contain'}}/>
@@ -141,14 +161,16 @@ function Detail({c, runtime, mocap, onClose, onChanged}: {c: MeshCastCharacter |
                         </Box>
                     </Stack>
                 </Box>
+                {c && <CharacterTags code={c.code} onChanged={onBookChanged}/>}
                 {done && c && <Box component="pre" sx={{bgcolor: '#0f172a', color: '#e2e8f0', p: 1.5, borderRadius: 1, fontSize: 12, overflow: 'auto', m: 0}}>{meshCastUsage(c.code)}</Box>}
-                <Typography variant="caption" sx={{color: 'text.secondary'}}>Giới hạn bản đầu: mặt là màu chiếu từ ảnh (chưa có biểu cảm, khẩu hình); bàn tay không có ngón riêng (cầm vật bằng SVHold chưa dùng được).</Typography>
+                <Typography variant="caption" sx={{color: 'text.secondary'}}>Giới hạn bản đầu: {isModel ? 'mặt giữ như model (chưa nối biểu cảm/khẩu hình của model)' : 'mặt là màu chiếu từ ảnh (chưa có biểu cảm, khẩu hình)'}; bàn tay không có ngón riêng (cầm vật bằng SVHold chưa dùng được).</Typography>
             </Stack>
         </DialogContent>
         <DialogActions>
             {c && c.status?.state !== 'running' && <>
+                {isModel ? <Button onClick={() => rebuild('model')}>Nhập lại từ model</Button> : <>
                 <Button onClick={() => rebuild('views')}>Dựng lại từ đầu</Button>
-                <Button onClick={() => rebuild('rig')}>Dựng lại xương + màu</Button>
+                <Button onClick={() => rebuild('rig')}>Dựng lại xương + màu</Button></>}
                 {!c.building && <Button color="warning" onClick={archive}>{c.archived ? 'Khôi phục' : 'Lưu trữ'}</Button>}
             </>}
             <Button variant="contained" onClick={onClose}>Đóng</Button>
@@ -160,7 +182,9 @@ function Detail({c, runtime, mocap, onClose, onChanged}: {c: MeshCastCharacter |
  * Tab "Nhân vật từ ảnh" của Thư viện hình ảnh: tạo nhân vật da liền có xương từ ảnh 4–5 góc (THREE.SVMeshCast), theo dõi
  * tiến trình dựng, xem 3D với động tác Mixamo của kho SVMocap.
  */
-export default function MeshCastLibrary({open, runtime, data, onCount}: {open: boolean; runtime: string; data: unknown; onCount?: (n: number) => void}) {
+export default function MeshCastLibrary({open, runtime, data, onCount, allow, createSignal = 0, modelSignal = 0, onBookChanged}: {open: boolean; runtime: string; data: unknown; onCount?: (n: number) => void;
+    /** Nhúng trong tab "Nhân vật" (xem SupportingCastLibrary). */ allow?: Set<string> | null; createSignal?: number; modelSignal?: number; onBookChanged?: () => void}) {
+    const embedded = allow !== undefined;
     const [items, setItems] = React.useState<MeshCastCharacter[] | null>(null), [error, setError] = React.useState('');
     const [creating, setCreating] = React.useState(false), [selected, setSelected] = React.useState<MeshCastCharacter | null>(null), [query, setQuery] = React.useState('');
     const mocap = (data as {mocap?: MocapData} | null)?.mocap;
@@ -179,15 +203,18 @@ export default function MeshCastLibrary({open, runtime, data, onCount}: {open: b
         return () => window.clearInterval(id);
     }, [open, running, reload]);
     const q = query.trim().toLowerCase();
-    const list = (items || []).filter((c) => !q || `${c.code} ${c.name} ${c.note || ''}`.toLowerCase().includes(q));
+    const list = (items || []).filter((c) => embedded ? !allow || allow.has(c.code) : !q || `${c.code} ${c.name} ${c.note || ''}`.toLowerCase().includes(q));
+    const [createKind, setCreateKind] = React.useState<'photo' | 'model'>('photo');
+    React.useEffect(() => { if (createSignal > 0) { setCreateKind('photo'); setCreating(true); } }, [createSignal]);
+    React.useEffect(() => { if (modelSignal > 0) { setCreateKind('model'); setCreating(true); } }, [modelSignal]);
     return <Stack spacing={1.5}>
         {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
-        <Stack direction={{xs: 'column', sm: 'row'}} spacing={1} alignItems={{sm: 'center'}}>
+        {!embedded && <Stack direction={{xs: 'column', sm: 'row'}} spacing={1} alignItems={{sm: 'center'}}>
             <TextField size="small" label="Tìm nhân vật" value={query} onChange={(e) => setQuery(e.target.value)} sx={{flex: 1}}/>
             <Button variant="contained" startIcon={<AddOutlinedIcon/>} onClick={() => setCreating(true)}>Tạo nhân vật từ ảnh</Button>
-        </Stack>
+        </Stack>}
         {!items && <Stack alignItems="center" sx={{py: 4}}><CircularProgress size={28}/></Stack>}
-        {items && !list.length && <Typography variant="body2" sx={{py: 3, textAlign: 'center', color: 'text.secondary'}}>Chưa có nhân vật nào. Bấm "Tạo nhân vật từ ảnh".</Typography>}
+        {items && !list.length && <Typography variant="body2" sx={{py: 3, textAlign: 'center', color: 'text.secondary'}}>{embedded ? 'Không có nhân vật từ ảnh nào khớp.' : 'Chưa có nhân vật nào. Bấm "Tạo nhân vật từ ảnh".'}</Typography>}
         <Box role="list" aria-label="Nhân vật từ ảnh" sx={{display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 1.25}}>
             {list.map((c) => <Box key={c.code} role="listitem">
                 <Box component="button" type="button" onClick={() => setSelected(c)} title={c.code}
@@ -205,7 +232,7 @@ export default function MeshCastLibrary({open, runtime, data, onCount}: {open: b
                 </Box>
             </Box>)}
         </Box>
-        <CreateDialog open={creating} onClose={() => setCreating(false)} onCreated={() => { void reload(); }}/>
-        <Detail c={selected} runtime={runtime} mocap={mocap} onClose={() => setSelected(null)} onChanged={() => { void reload(); }}/>
+        <CreateDialog open={creating} kind={createKind} onClose={() => setCreating(false)} onCreated={() => { void reload(); onBookChanged?.(); }}/>
+        <Detail c={selected} runtime={runtime} mocap={mocap} onClose={() => setSelected(null)} onChanged={() => { void reload(); onBookChanged?.(); }} onBookChanged={onBookChanged}/>
     </Stack>;
 }

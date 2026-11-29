@@ -79,11 +79,29 @@ function includeHyperframesPromptsRule(webpackConfig) {
 
 module.exports = {
   devServer: (devServerConfig) => {
-    devServerConfig.headers = {
-      ...(devServerConfig.headers || {}),
-      'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
-      Pragma: 'no-cache',
-      Expires: '0',
+    // Dual-stack (IPv4 + IPv6) instead of IPv4-only 0.0.0.0: the beat preview runs alternate beats on http://[::1]:PORT,
+    // a third loopback site, so the beat that is playing and the next one being built sit in different renderer
+    // processes (BeatHtmlMotionPreview, isolatedBeatFrameOrigin). IPv4 clients are served exactly as before.
+    if (!process.env.HOST || process.env.HOST === '0.0.0.0') devServerConfig.host = '::';
+    // Cache theo đường dẫn: gói /sv-material-packs/ có hash nội dung trong tên → cache mãi;
+    // three.min.js build lại tại chỗ (build-three-runtime.mjs) mà URL giữ ?v=0.186.1 → chỉ
+    // revalidate (ETag → 304), không bao giờ dùng bản cũ; còn lại giữ no-store như trước.
+    const baseHeaders = devServerConfig.headers || {};
+    devServerConfig.headers = (req) => {
+      // WDS mounts this middleware at "*", so Express trims req.url to "/": use originalUrl.
+      const urlPath = String(req.originalUrl || req.url || '').split('?')[0];
+      if (/^\/sv-material-packs\/(?:.*\/)?[^/]+\.[0-9a-f]{16}\.[a-z0-9]+$/i.test(urlPath)) {
+        return { ...baseHeaders, 'Cache-Control': 'public, max-age=31536000, immutable' };
+      }
+      if (urlPath === '/three.min.js') {
+        return { ...baseHeaders, 'Cache-Control': 'no-cache' };
+      }
+      return {
+        ...baseHeaders,
+        'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+        Pragma: 'no-cache',
+        Expires: '0',
+      };
     };
 
     const socketHost = process.env.WDS_SOCKET_HOST || 'local-cms.spacedev.vn';

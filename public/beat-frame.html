@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>beat</title></head>
+<body style="margin:0;background:#000">
+<script>
+// Host for one beat preview, loaded from the OTHER loopback name (localhost <-> 127.0.0.1) than the CMS page so
+// Chrome runs it in its own renderer process: building a Three.js beat (several seconds) no longer freezes the
+// CMS timeline. The parent sends the beat HTML once (BeatHtmlMotionPreview); seek / playback / ready travel by
+// postMessage through the bridge the parent appends to that HTML.
+(function () {
+  var done = false;
+  addEventListener('message', function (event) {
+    var data = event.data || {};
+    if (done || event.source !== parent || data.type !== 'sv-beat-html' || typeof data.html !== 'string') return;
+    done = true;
+    // This process's console is not the CMS one: forward script errors so the parent can log them.
+    var relay = '<script>addEventListener("error",function(e){try{parent.postMessage({type:"sv-beat-error",message:String(e.message||(e.target&&e.target.src)||"error"),source:String(e.filename||""),line:e.lineno||0},"*")}catch(_){}},true);'
+      + 'addEventListener("unhandledrejection",function(e){try{parent.postMessage({type:"sv-beat-error",message:"unhandledrejection: "+String(e.reason&&e.reason.message||e.reason)},"*")}catch(_){}});<\/script>';
+    var html = /<head[^>]*>/i.test(data.html) ? data.html.replace(/<head[^>]*>/i, function (m) { return m + relay; }) : relay + data.html;
+    document.open();
+    document.write(html);
+    document.close();
+  });
+  parent.postMessage({ type: 'sv-beat-frame-ready' }, '*');
+})();
+</script>
+</body>
+</html>

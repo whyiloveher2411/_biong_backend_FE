@@ -4,7 +4,7 @@ import { act, render, screen, fireEvent } from '@testing-library/react';
 import WholePreview from './ShortVideoAgentWholePreview';
 import type { BeatMap } from './agentVideoBeatMap';
 jest.mock('helpers/timelineVoice', () => ({ useVoiceMedia: () => { }, voicePreviewUrl: (url: string) => url }));
-jest.mock('./BeatHtmlMotionPreview', () => ({ __esModule: true, default: ({ beatId, onReady, timeSec }: {
+jest.mock('./BeatHtmlMotionPreview', () => ({ __esModule: true, setWholePreviewCovering: () => undefined, default: ({ beatId, onReady, timeSec }: {
         beatId: string;
         onReady: () => void;
         timeSec: number;
@@ -27,18 +27,18 @@ beforeEach(() => {
     jest.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (this: HTMLMediaElement) { Object.defineProperty(this, 'paused', { configurable: true, value: true }); });
 });
 afterEach(() => jest.restoreAllMocks());
-test('mounts no beat while hidden, then the current beat, then pre-mounts the next two once it is ready', async () => {
+test('mounts no beat while hidden, then the current beat, then pre-mounts the next one once it is ready', async () => {
     const view = render(<WholePreview {...props}/>);
     expect(screen.queryByTestId('beat_1')).toBeNull();
-    expect(view.container.querySelectorAll('audio[preload="auto"]')).toHaveLength(3);
+    expect(view.container.querySelectorAll('audio[preload="auto"]')).toHaveLength(2);
     command('pause', 0);
     expect(screen.getByTestId('beat_1')).toBeInTheDocument();
     expect(screen.queryByTestId('beat_2')).toBeNull();
     fireEvent.click(screen.getByTestId('beat_1'));
-    expect(screen.getByTestId('beat_3')).toBeInTheDocument();
-    expect(screen.queryByTestId('beat_4')).toBeNull();
+    expect(screen.getByTestId('beat_2')).toBeInTheDocument();
+    expect(screen.queryByTestId('beat_3')).toBeNull();
     const next = screen.getByTestId('beat_2');
-    for (const b of sections.slice(1, 3))
+    for (const b of sections.slice(1, 2))
         fireEvent.click(screen.getByTestId(b.id));
     command('play', 0);
     await step();
@@ -47,7 +47,8 @@ test('mounts no beat while hidden, then the current beat, then pre-mounts the ne
     await step();
     await step();
     expect(screen.getByTestId('beat_2')).toBe(next);
-    expect(screen.getByTestId('beat_4')).toBeInTheDocument();
+    expect(screen.getByTestId('beat_3')).toBeInTheDocument();
+    expect(screen.queryByTestId('beat_4')).toBeNull();
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(2);
     command('pause', 1);
     const count = (HTMLMediaElement.prototype.play as jest.Mock).mock.calls.length;

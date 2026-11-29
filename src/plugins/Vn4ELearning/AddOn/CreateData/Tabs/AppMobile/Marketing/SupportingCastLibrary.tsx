@@ -1,4 +1,5 @@
 import React from 'react';
+import CharacterTags from './CharacterTags';
 import {Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography} from '@mui/material';
 import AddOutlinedIcon from '@mui/icons-material/AddOutlined';
 import type {CharacterDesignCatalog} from 'helpers/shortVideoSceneAssets';
@@ -22,7 +23,7 @@ async function loadDesigner(code: string, gender: string, from: string): Promise
 }
 
 function usage(code: string) {
-    return `// Style Bình thường / Đầu tròn (một lần trong init):\nconst p = SVExtras.create('${code}', THREE, {}); scene.add(p.root);\n// mỗi frame: p.update(t, {action: 'walk', actionTime: t, emotion: 'neutral'}); đặt p.root.position / rotation\n\n// Style nhân vật THREE.SVCast (ink-toon, soft-clay…):\nconst p = SVExtras.cast(C, '${code}'); scene.add(p.root);\n\n// Visual của beat: EXTRAS: ${code}`;
+    return `// Một lần trong init (mọi nhân vật gọi cùng một cách):\nconst p = SVPeople.create('${code}', THREE, {}); scene.add(p.root);\n// Style nhân vật THREE.SVCast (ink-toon, soft-clay…): SVPeople.create('${code}', THREE, {cast: C})\n// mỗi frame: SVMocap.timeline(p, [{clip: 'mx_idle', at: 0}], t, {emotion: 'neutral'}); đặt p.root.position / rotation\n\n// Visual của beat: CAST: ${code}`;
 }
 
 function Card({c, thumb, onOpen, onVisible}: {c: SupportingCharacter; thumb: string; onOpen: (c: SupportingCharacter) => void; onVisible: (c: SupportingCharacter, v: boolean) => void}) {
@@ -55,7 +56,9 @@ function Card({c, thumb, onOpen, onVisible}: {c: SupportingCharacter; thumb: str
  * Tab "Nhân vật phụ" của Thư viện hình ảnh: mọi hình người không phải nhân vật chính trong video-html lấy từ đây bằng mã.
  * Xem, thiết kế lại (Character Designer), sửa thông tin, lưu trữ và thêm nhân vật phụ mới.
  */
-export default function SupportingCastLibrary({open, runtime, onCount}: {open: boolean; runtime: string; onCount?: (n: number) => void}) {
+export default function SupportingCastLibrary({open, runtime, onCount, allow, createSignal = 0, onBookChanged}: {open: boolean; runtime: string; onCount?: (n: number) => void;
+    /** Nhúng trong tab "Nhân vật": ô tìm + nút thêm nằm ở sổ chung; allow = mã khớp bộ lọc chung. */ allow?: Set<string> | null; createSignal?: number; onBookChanged?: () => void}) {
+    const embedded = allow !== undefined;
     const [characters, setCharacters] = React.useState<SupportingCharacter[] | null>(null), [groups, setGroups] = React.useState<SupportingCastGroup[]>([]);
     const [error, setError] = React.useState(''), [notice, setNotice] = React.useState(''), [busy, setBusy] = React.useState(false);
     const [query, setQuery] = React.useState(''), [group, setGroup] = React.useState('all'), [showArchived, setShowArchived] = React.useState(false);
@@ -146,7 +149,7 @@ export default function SupportingCastLibrary({open, runtime, onCount}: {open: b
             setNotice(design !== undefined && !target.isNew
                 ? `Đã lưu ${res.character.name} (${res.character.code}). Beat đã dùng mã này sẽ đổi theo khi lưu lại hoặc render.`
                 : `Đã lưu ${res.character.name} — mã ${res.character.code}.`);
-            await reload();
+            await reload(); onBookChanged?.();
             setForm(null); setSelected(null);
             return true;
         } catch (e) { setError(e instanceof Error ? e.message : 'Không lưu được.'); return false; }
@@ -162,8 +165,11 @@ export default function SupportingCastLibrary({open, runtime, onCount}: {open: b
         finally { setBusy(false); }
     };
 
+    React.useEffect(() => {
+        if (createSignal > 0) setForm({code: '', group: '', group_name: '', newGroup: false, name: '', note: '', scale: 1, gender: 'female', from: '', expected_revision: '', isNew: true});
+    }, [createSignal]);
     const list = (characters || []).filter((c) => (showArchived || c.status === 'active') && (group === 'all' || c.group === group)
-        && `${c.code} ${c.name} ${c.note} ${c.group_name}`.toLowerCase().includes(query.trim().toLowerCase()));
+        && (embedded ? !allow || allow.has(c.code) : `${c.code} ${c.name} ${c.note} ${c.group_name}`.toLowerCase().includes(query.trim().toLowerCase())));
     const formValid = !!form && form.name.trim() !== '' && /^[a-z][a-z0-9_]{1,40}$/.test(form.group) && (!form.newGroup || form.group_name.trim() !== '');
     const groupOf = (id: string) => groups.find((g) => g.id === id);
 
@@ -171,15 +177,15 @@ export default function SupportingCastLibrary({open, runtime, onCount}: {open: b
         {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
         {notice && <Alert severity="success" onClose={() => setNotice('')}>{notice}</Alert>}
         <Stack direction={{xs: 'column', sm: 'row'}} spacing={1} alignItems={{sm: 'center'}}>
-            <TextField size="small" label="Tìm nhân vật phụ (mã, vai, áo…)" value={query} onChange={(e) => setQuery(e.target.value)} sx={{flex: 1}}/>
+            {!embedded && <TextField size="small" label="Tìm nhân vật phụ (mã, vai, áo…)" value={query} onChange={(e) => setQuery(e.target.value)} sx={{flex: 1}}/>}
             <TextField select size="small" label="Nhóm" value={group} onChange={(e) => setGroup(e.target.value)} sx={{minWidth: 220}}>
                 <MenuItem value="all">Tất cả nhóm</MenuItem>
                 {groups.map((g) => <MenuItem key={g.id} value={g.id}>{g.name} ({g.count})</MenuItem>)}
             </TextField>
             <FormControlLabel control={<Switch size="small" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)}/>} label="Đã lưu trữ"/>
             <Chip label={`${list.length} nhân vật`}/>
-            <Button size="small" variant="contained" startIcon={<AddOutlinedIcon/>} disabled={busy || !characters}
-                onClick={() => setForm({code: '', group: group !== 'all' ? group : '', group_name: '', newGroup: false, name: '', note: '', scale: 1, gender: 'female', from: '', expected_revision: '', isNew: true})}>Thêm nhân vật phụ</Button>
+            {!embedded && <Button size="small" variant="contained" startIcon={<AddOutlinedIcon/>} disabled={busy || !characters}
+                onClick={() => setForm({code: '', group: group !== 'all' ? group : '', group_name: '', newGroup: false, name: '', note: '', scale: 1, gender: 'female', from: '', expected_revision: '', isNew: true})}>Thêm nhân vật phụ</Button>}
         </Stack>
         {group !== 'all' && groupOf(group)?.hint && <Typography variant="caption" sx={{color: 'text.secondary'}}>{groupOf(group)?.hint}</Typography>}
         {!characters && !error && <Stack alignItems="center" sx={{py: 4}}><CircularProgress size={28}/></Stack>}
@@ -213,6 +219,7 @@ export default function SupportingCastLibrary({open, runtime, onCount}: {open: b
                         {selected && <Chip size="small" variant="outlined" label={SOURCE_LABEL[selected.source]}/>}
                         {selected?.status === 'archived' && <Chip size="small" color="warning" label="Đã lưu trữ"/>}
                     </Stack>
+                    {selected && <CharacterTags code={selected.code} onChanged={onBookChanged}/>}
                     {selected && <Box component="pre" sx={{m: 0, p: 1.25, borderRadius: 1, bgcolor: 'action.hover', fontSize: 12.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word'}}>{usage(selected.code)}</Box>}
                     <Alert severity="info" variant="outlined">Beat gọi nhân vật bằng mã và không được đổi màu, tỉ lệ hay bộ phận. Sửa thiết kế ở đây sẽ đổi mọi beat dùng mã này khi beat được lưu lại hoặc render; muốn một người khác thì thêm nhân vật mới.</Alert>
                 </Stack>
