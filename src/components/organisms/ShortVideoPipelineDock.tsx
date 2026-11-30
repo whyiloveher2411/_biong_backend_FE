@@ -7,6 +7,7 @@ import {
 } from 'helpers/shortVideoAgentVideoDrawerUrl';
 import {
     readQuickPreviewList,
+    removeQuickPreviews,
     subscribeQuickPreview,
     type QuickPreviewItem,
 } from 'helpers/shortVideoQuickPreview';
@@ -177,6 +178,10 @@ export default function ShortVideoPipelineDock() {
             // để dock tô chấm xanh dù video không còn chạy pipeline.
             const pinnedIds = readQuickPreviewList().map((item) => item.id);
             const res = await listActiveFullAutoPipelines(pinnedIds);
+            // Video ghim đã bị xoá khỏi DB → gỡ khỏi danh sách ghim (click không tới detail được).
+            if (Array.isArray(res?.missing_ids) && res.missing_ids.length > 0) {
+                removeQuickPreviews(res.missing_ids);
+            }
             const list = Array.isArray(res?.pipelines) ? res.pipelines : [];
             if (list.length > 0) {
                 emptyStreakRef.current = 0;

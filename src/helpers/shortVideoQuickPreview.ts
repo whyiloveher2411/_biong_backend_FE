@@ -89,6 +89,19 @@ export function removeQuickPreview(id: number): void {
     writeQuickPreviewList(readQuickPreviewList().filter((entry) => entry.id !== id));
 }
 
+/** Gỡ nhiều video ghim một lần (vd. video đã bị xoá khỏi DB). Không ghi nếu không đổi gì. */
+export function removeQuickPreviews(ids: number[]): void {
+    const drop = new Set(ids.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0));
+    if (drop.size === 0) {
+        return;
+    }
+    const list = readQuickPreviewList();
+    const next = list.filter((entry) => !drop.has(entry.id));
+    if (next.length !== list.length) {
+        writeQuickPreviewList(next);
+    }
+}
+
 /** Trả về true nếu sau khi toggle video đang nằm trong danh sách. */
 export function toggleQuickPreview(item: QuickPreviewItem): boolean {
     if (isQuickPreviewPinned(item.id)) {

@@ -5060,14 +5060,14 @@ export async function cancelFullAutoPipeline(
  */
 export async function listActiveFullAutoPipelines(
     ids?: number[],
-): Promise<JsonResponse & { pipelines?: ActiveFullAutoPipelineItem[]; total?: number }> {
+): Promise<JsonResponse & { pipelines?: ActiveFullAutoPipelineItem[]; total?: number; missing_ids?: number[] }> {
     const normalizedIds = Array.isArray(ids)
         ? ids.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0)
         : [];
     return postJson(
         'plugin/vn4-e-learning/app-mobile/marketing/short-video/list-active-pipelines',
         normalizedIds.length > 0 ? { ids: normalizedIds } : {},
-    ) as Promise<JsonResponse & { pipelines?: ActiveFullAutoPipelineItem[]; total?: number }>;
+    ) as Promise<JsonResponse & { pipelines?: ActiveFullAutoPipelineItem[]; total?: number; missing_ids?: number[] }>;
 }
 
 /** 1 hiệu ứng chuyển cảnh trong cài đặt chung "Hiệu ứng ngẫu nhiên". */
