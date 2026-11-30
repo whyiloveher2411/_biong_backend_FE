@@ -610,9 +610,10 @@ export default function MarketingWorkflowDrawer({
         (format) => format === effectiveChoiceValues['video-format'],
     ) || 'story';
 
-    /** Khung kịch bản explainer (27/11/2026): build_up (dựng dần, mặc định) | anatomy (giải phẫu đồ vật có sẵn); look toon | real. */
-    const explainerArc: 'build_up' | 'anatomy' = (['build_up', 'anatomy'] as const).find((arc) => arc === effectiveChoiceValues['explainer-arc'])
-        || (workflowOutputs['__explainer-arc-resolved'] === 'anatomy' ? 'anatomy' : 'build_up');
+    /** Khung kịch bản explainer (27/11/2026): build_up (dựng dần, mặc định) | anatomy (giải phẫu đồ vật có sẵn) | compare (so sánh các loại, 30/11/2026); look toon | real. */
+    const explainerArc: 'build_up' | 'anatomy' | 'compare' = (['build_up', 'anatomy', 'compare'] as const).find((arc) => arc === effectiveChoiceValues['explainer-arc'])
+        || (['anatomy', 'compare'] as const).find((arc) => arc === workflowOutputs['__explainer-arc-resolved'])
+        || 'build_up';
     const explainerLook: 'toon' | 'real' = (['toon', 'real'] as const).find((look) => look === effectiveChoiceValues['explainer-look'])
         || (workflowOutputs['__explainer-look-resolved'] === 'real' ? 'real' : (workflowOutputs['__explainer-look-resolved'] === 'toon' ? 'toon' : (explainerArc === 'anatomy' ? 'real' : 'toon')));
     /** Nguồn dựng dần (27/11/2026, sau video 156): object (chỉ dựng dần đồ vật, mặc định) | history (từ nguyên thuỷ qua lịch sử). */
@@ -1687,16 +1688,19 @@ export default function MarketingWorkflowDrawer({
                             {renderEngine === 'threejs' && videoFormat === 'explainer' && (
                                 <>
                                     <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
-                                        <Typography variant="subtitle2" sx={{minWidth: 96}}>Look</Typography>
+                                        <Typography variant="subtitle2" sx={{minWidth: 96}}>Kiểu vẽ đồ vật</Typography>
                                         <ToggleButtonGroup exclusive size="small" color="primary"
                                             value={explainerLook}
                                             onChange={(_, value) => { if (value) void handleSelectChoice('explainer-look', value); }}
-                                            disabled={Boolean(savingChoice)} aria-label="Look explainer"
+                                            disabled={Boolean(savingChoice)} aria-label="Kiểu vẽ đồ vật (explainer)"
                                             sx={{'& .MuiToggleButton-root': {textTransform: 'none', fontWeight: 600, px: 1.5, py: 0.5}}}>
                                             <ToggleButton value="toon">Hoạt hình phẳng có viền</ToggleButton>
                                             <ToggleButton value="real">Chân thực (PBR)</ToggleButton>
                                         </ToggleButtonGroup>
                                     </Stack>
+                                    <Typography variant="caption" sx={{display: 'block', mt: 0.75, color: 'text.secondary'}}>
+                                        Chỉ quyết định đồ vật được vẽ thế nào (vật liệu, màu, độ đơn giản hoá). Ánh sáng, bóng, hậu kỳ chọn ở "Ánh sáng &amp; máy quay".
+                                    </Typography>
                                 </>
                             )}
                             {/* Kịch bản (29/11/2026): MỌI lựa chọn ảnh hưởng tới kịch bản ở một chỗ; agent đọc chúng qua MCP script_prompt. */}
@@ -1716,6 +1720,7 @@ export default function MarketingWorkflowDrawer({
                                                 sx={{'& .MuiToggleButton-root': {textTransform: 'none', fontWeight: 600, px: 1.5, py: 0.5}}}>
                                                 <ToggleButton value="build_up">Dựng dần (mặc định)</ToggleButton>
                                                 <ToggleButton value="anatomy">Giải phẫu đồ vật có sẵn</ToggleButton>
+                                                <ToggleButton value="compare">So sánh các loại</ToggleButton>
                                             </ToggleButtonGroup>
                                         </Stack>
                                         {explainerArc === 'build_up' && (
@@ -1734,6 +1739,8 @@ export default function MarketingWorkflowDrawer({
                                         <Typography variant="caption" sx={{display: 'block', mt: 0.75, color: 'text.secondary'}}>
                                             {explainerArc === 'build_up'
                                                 ? 'Dựng dần: mở bằng bản thô nhất ("nếu bạn… là bạn đã có…"), mỗi vòng "nhưng [sự cố] → vì vậy bạn [thêm một bộ phận] → đó chính là [tên]"; một mô hình lớn dần qua các beat ở một công trường chung; chữ lời kể hiện 1–3 từ to ở phía trên khung, tên bộ phận đổi màu. Toàn lời kể, style atlas tắt; review kịch bản bằng người nghe lạnh + kiểm chứng kiến thức.'
+                                                : explainerArc === 'compare'
+                                                ? 'So sánh các loại: 2–4 loại của một đồ vật đứng một hàng trong một sân so sánh; mở bằng nỗi đau khi chọn sai + lời hứa, các loại nối thành chuỗi "đổi lại [nhược điểm] → vì vậy người ta làm ra [loại sau]", cú bẻ đập tan một hiểu lầm, chốt bằng cây quyết định theo hoàn cảnh trên bảng 3D. COMPARE MAP tiêu chí × loại có nguồn. Thời lượng chỉ là mặc định (~40–60 s mỗi loại): kịch bản dài hơn không bị chặn, không nén nội dung. Chữ pop ở phía trên, look hoạt hình; review bằng người nghe lạnh + kiểm chứng kiến thức.'
                                                 : 'Giải phẫu: hook câu hỏi → cơ chế từng lớp của đồ vật hoàn chỉnh (studio sạch, vỏ trong suốt, hạt khí, mức lỏng, nhãn chỉ bộ phận) → hiểu lầm → việc cần làm; karaoke ở đáy. Style atlas tắt; review kịch bản bằng người nghe lạnh + kiểm chứng kiến thức.'}
                                         </Typography>
                                     </>
@@ -1943,11 +1950,11 @@ export default function MarketingWorkflowDrawer({
                             )}
                             {renderEngine === 'threejs' && !atlasStyle && videoFormat !== 'showcase' && (
                                 <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
-                                    <Typography variant="subtitle2" sx={{minWidth: 96}}>Look video</Typography>
+                                    <Typography variant="subtitle2" sx={{minWidth: 96}}>Ánh sáng &amp; máy quay</Typography>
                                     <ToggleButtonGroup exclusive size="small" color="primary"
                                         value={videoLook}
                                         onChange={(_, value) => { if (value) void handleSelectChoice('video-look', value); }}
-                                        disabled={Boolean(savingChoice)} aria-label="Look video"
+                                        disabled={Boolean(savingChoice)} aria-label="Ánh sáng và máy quay"
                                         sx={{'& .MuiToggleButton-root': {textTransform: 'none', fontWeight: 600, px: 1.5, py: 0.5}}}>
                                         <ToggleButton value="cinematic-light">Ánh sáng điện ảnh (mặc định)</ToggleButton>
                                         <ToggleButton value="default">Sáng (high-key)</ToggleButton>
