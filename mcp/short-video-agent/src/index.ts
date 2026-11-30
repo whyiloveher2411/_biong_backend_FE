@@ -95,7 +95,7 @@ function formatJson(data: unknown): string {
 
 const server = new McpServer({
   name: 'biong-short-video',
-  version: '2.33.0',
+  version: '2.35.0',
 });
 
 const video3dId = z.number().int().positive();
@@ -151,19 +151,19 @@ async function video3dRequest(action: string, input: object = {}, shortVideoId?:
 
 server.tool(
   'short_video_3d_start',
-  'Tạo draft HTML 3D trong CMS sau khi user xác nhận brief. Giữ cùng idempotency_key khi retry cùng brief. Tool chỉ tạo draft và trả ID.',
+  'Tạo draft HTML 3D trong CMS NGAY khi user chốt chủ đề (30/11/2026): agent tự chốt cấu hình (không hỏi từng mục trong chat), confirmed: true = user đã chốt chủ đề. Sau đó DỪNG, đưa user tới settings_confirmation.where để kiểm tra / sửa setting trên CMS; user xác nhận → short_video_3d_step action settings confirm nạp lại cấu hình từ DB. Giữ cùng idempotency_key khi retry cùng brief. Tool chỉ tạo draft và trả ID.',
   {
     confirmed: z.literal(true),
     idempotency_key: z.string().regex(/^[A-Za-z0-9_-]{16,100}$/),
     topic: z.string().trim().min(1).max(200),
-    topic_group: z.enum(['Business', 'History', 'What-if', 'Trend & review']).describe('Nhóm chủ đề. "Trend & review" (29/11/2026) dùng cho video_format watch_talk: tìm chủ đề bằng prompts/workflow/video-html/tim-chu-de-watch-talk.md.'),
+    topic_group: z.enum(['Business', 'History', 'What-if', 'Trend & review']).optional().describe('Nhóm chủ đề — CHỈ cho video_format story (30/11/2026, user quyết định): bỏ trống = What-if. Dạng explainer / showcase / watch_talk không có nhóm chủ đề (truyền gì cũng bị bỏ qua, lưu rỗng); tìm chủ đề theo dạng video: explainer → tim-chu-de-explainer.md, watch_talk → tim-chu-de-watch-talk.md.'),
     language: z.string().regex(/^[a-z]{2,3}(-[a-zA-Z0-9]{2,8})*$/).optional().describe('Mặc định en (tiếng Anh), không hỏi user trừ khi user tự nêu ngôn ngữ khác.'),
-    duration_sec: z.number().int().min(15).max(3600).optional().describe('Bỏ trống = theo aspect: 16:9 → 600 (10 phút trở lên), 9:16 → 120 (2 phút trở lên). Không hỏi user trừ khi user tự nêu thời lượng khác. Chỉ là ước lượng để viết kịch bản: kịch bản lệch ±20 % vẫn lưu được.'),
-    aspect: z.enum(['16:9', '9:16']).optional().describe('Mặc định 16:9'),
+    duration_sec: z.number().int().min(15).max(3600).optional().describe('Bỏ trống = theo aspect: 16:9 → 600 (10 phút trở lên), 9:16 → 120 (2 phút trở lên). Không hỏi user trừ khi user tự nêu thời lượng khác. Chỉ là MẶC ĐỊNH, không phải trần (30/11/2026): kịch bản dài hơn chỉ cảnh báo, dưới 80 % mới chặn.'),
+    aspect: z.enum(['16:9', '9:16']).optional().describe('Bỏ trống = 16:9 (video dài) cho MỌI dạng video, kể cả explainer (user quyết định 30/11/2026). Chỉ truyền 9:16 khi user tự yêu cầu video dọc / Short.'),
     asset_mode: z.enum(['shared', 'free']),
     tts: z.enum(['gemini', 'saydi']),
     render_engine: z.enum(['blender', 'threejs']).optional().describe('Mặc định threejs (HTML beat). blender = MakeHuman + asset CC0 + Cycles, chỉ khi user chọn.'),
-    video_format: z.enum(['story', 'showcase', 'explainer', 'watch_talk']).optional().describe('watch_talk (29/11/2026) = Xem & bàn luận: 2–3 nhân vật xem một nội dung có thật (trend, review, tin công nghệ…) trên tivi / biển quảng cáo / máy chiếu / điện thoại (THREE.SVMedia; ảnh/clip nạp bằng scripts/beat-html/media-library.mjs kèm nguồn + giấy phép + ghi công), bấm dừng rồi tranh luận; narrative_style dialogue-heavy (mặc định) hoặc dialogue, character_style như story, atlas none, topic_group "Trend & review"; docs/short-video/watch-talk-format.md. Mặc định story (kể chuyện nhiều beat). showcase = bảng xếp hạng / so sánh: MỘT beat dài, camera tour lia qua các vùng (bục, nền toà nhà, cờ/logo, nhãn trong cảnh), thường không voice (voice_mode mặc định none), atlas bị ép none, thời lượng beat = thời lượng brief. Hỏi user khi chốt brief nếu video là top N / so sánh / linh thú / món ăn các nước. explainer = giải thích đồ vật / cơ chế ("Vì sao bình gas phát nổ?"): toàn lời kể (narrative_style ép narration), đồ vật là chủ thể (studio sạch, vỏ trong suốt, hạt khí, mức lỏng, nhãn viên thuốc), nhân vật chỉ khi có hành động (character_style default), atlas ép none; bỏ trống thì aspect 9:16, duration_sec 120 (không có HUD trên đầu; persistent_hud mặc định tắt cho mọi video); review kịch bản = người nghe lạnh + kiểm chứng kiến thức. Chọn khi user muốn video giải thích một đồ vật/cơ chế đời thường.'),
+    video_format: z.enum(['story', 'showcase', 'explainer', 'watch_talk']).optional().describe('watch_talk (29/11/2026) = Xem & bàn luận: 2–3 nhân vật xem một nội dung có thật (trend, review, tin công nghệ…) trên tivi / biển quảng cáo / máy chiếu / điện thoại (THREE.SVMedia; ảnh/clip nạp bằng scripts/beat-html/media-library.mjs kèm nguồn + giấy phép + ghi công), bấm dừng rồi tranh luận; narrative_style dialogue-heavy (mặc định) hoặc dialogue, character_style như story, atlas none, topic_group "Trend & review"; docs/short-video/watch-talk-format.md. Mặc định story (kể chuyện nhiều beat). showcase = bảng xếp hạng / so sánh: MỘT beat dài, camera tour lia qua các vùng (bục, nền toà nhà, cờ/logo, nhãn trong cảnh), thường không voice (voice_mode mặc định none), atlas bị ép none, thời lượng beat = thời lượng brief. Hỏi user khi chốt brief nếu video là top N / so sánh / linh thú / món ăn các nước. explainer = giải thích đồ vật / cơ chế ("Vì sao bình gas phát nổ?"): toàn lời kể (narrative_style ép narration), đồ vật là chủ thể (studio sạch, vỏ trong suốt, hạt khí, mức lỏng, nhãn viên thuốc), nhân vật chỉ khi có hành động (character_style default), atlas ép none; bỏ trống thì aspect 16:9, duration_sec 600 như mọi dạng (30/11/2026; trước đó 9:16 + 120 s) (không có HUD trên đầu; persistent_hud mặc định tắt cho mọi video); review kịch bản = người nghe lạnh + kiểm chứng kiến thức. Chọn khi user muốn video giải thích một đồ vật/cơ chế đời thường.'),
     script_options: z.object({
       narrative_style: z.enum(['narration', 'mixed', 'dialogue-heavy', 'dialogue']).optional(),
       dialogue_emotion: z.enum(['low', 'medium', 'high']).optional(),
@@ -221,6 +221,11 @@ server.tool(
         clarity: z.string().optional().describe('save: plain | age12 | "" (về mặc định)'),
         traits: z.array(z.string()).optional().describe('save: danh sách đặc tính đầy đủ sau khi đổi ([] = về mặc định của dạng video)'),
       }).describe('Option kịch bản ở MỘT chỗ (29/11/2026): get = kiểu lời, biểu cảm, khung explainer, độ dễ hiểu, đặc tính đang áp dụng + mặc định + danh sách dùng được cho dạng video; save = đổi độ dễ hiểu / đặc tính (đã có kịch bản thì phải viết lại theo script_prompt và review lại).'),
+      z.object({
+        action: z.literal('settings'),
+        operation: z.enum(['get', 'confirm']),
+        user_confirmation: z.string().trim().min(1).max(2000).optional().describe('confirm: NGUYÊN VĂN câu user báo đã kiểm tra xong cấu hình trên CMS; không tự viết.'),
+      }).describe('Kiểm tra cấu hình trên CMS trước khi viết (30/11/2026, user quyết định): user chốt chủ đề → agent tự chốt cấu hình + gọi short_video_3d_start NGAY (không hỏi từng mục trong chat) → đưa user tới CMS (settings_confirmation.where) và DỪNG → user sửa trên CMS rồi quay lại xác nhận → confirm: lưu xác nhận + trả cấu hình đọc lại MỘT lần từ DB; từ đó chỉ dùng cấu hình này, bỏ giá trị đã bàn trong chat. get = cấu hình hiện tại + trạng thái xác nhận (changed_since_confirm). Video tạo từ 30/11/2026 19:30: script_prompt / script_review từ chối settings_confirmation_required khi chưa confirm.'),
       z.object({ action: z.literal('script_prompt') })
         .describe('PROMPT KỊCH BẢN DUY NHẤT của video (29/11/2026): prompt gốc của nhóm chủ đề / dạng video + khối dạng video + kiểu lời + biểu cảm + độ dễ hiểu + đặc tính, đã ghép sẵn. Viết kịch bản CHỈ từ prompt này; không đọc lẻ các file prompt.'),
       z.object({

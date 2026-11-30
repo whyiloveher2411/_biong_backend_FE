@@ -1703,6 +1703,16 @@ export default function MarketingWorkflowDrawer({
                                     </Typography>
                                 </>
                             )}
+                            {/* Kiểm tra cấu hình trước khi viết (30/11/2026): agent tạo video rồi dừng chờ user kiểm tra ở đây. */}
+                            {renderEngine === 'threejs' && ['pending', 'changed', 'confirmed'].includes(String(workflowOutputs['__settings-confirm-state'] || '')) && (
+                                <Alert severity={workflowOutputs['__settings-confirm-state'] === 'confirmed' ? 'success' : 'info'} sx={{mt: 1.5}}>
+                                    {workflowOutputs['__settings-confirm-state'] === 'pending'
+                                        ? 'Agent đã tạo video và đang chờ bạn kiểm tra cấu hình bên dưới (kịch bản, kiểu vẽ, ánh sáng & máy quay, style nhân vật, khung hình, thời lượng…). Sửa ngay tại đây nếu chưa đúng, rồi quay lại chat bấm xác nhận: agent sẽ nạp lại cấu hình từ đây.'
+                                        : workflowOutputs['__settings-confirm-state'] === 'changed'
+                                            ? 'Cấu hình đã đổi sau khi bạn xác nhận. Báo agent để nạp lại (settings confirm); phần đã làm theo cấu hình cũ có thể phải làm lại.'
+                                            : 'Bạn đã xác nhận cấu hình; agent đang dùng cấu hình này.'}
+                                </Alert>
+                            )}
                             {/* Kịch bản (29/11/2026): MỌI lựa chọn ảnh hưởng tới kịch bản ở một chỗ; agent đọc chúng qua MCP script_prompt. */}
                             <Box sx={{mt: 1.5, p: 1.25, border: 1, borderColor: 'divider', borderRadius: 1}}>
                                 <Typography variant="subtitle2" sx={{fontWeight: 700}}>Kịch bản</Typography>
@@ -2313,8 +2323,14 @@ export default function MarketingWorkflowDrawer({
                                                     const itemCopying = copyingStep === itemKey;
                                                     const itemCopied = copiedStep === itemKey;
                                                     // Item có nhóm lựa chọn (choice) → dùng file của option đang chọn.
-                                                    const choiceInfo = resolveWorkflowPromptChoiceFile(promptItem, effectiveChoiceValues);
-                                                    const hasChoice = Boolean(promptItem.choice) && promptItem.choiceOptions.length > 0;
+                                                    // Nhóm chủ đề chỉ thuộc dạng kể chuyện (30/11/2026): dạng khác dùng prompt tìm chủ đề của chính dạng đó.
+                                                    const formatTopicFile = workflow.key === 'video-html' && promptItem.choice === 'nhom-chu-de' && videoFormat !== 'story'
+                                                        ? ({explainer: 'tim-chu-de-explainer.md', watch_talk: 'tim-chu-de-watch-talk.md', showcase: ''} as Record<string, string>)[videoFormat]
+                                                        : null;
+                                                    const choiceInfo = formatTopicFile !== null
+                                                        ? {file: formatTopicFile, exists: formatTopicFile !== '', optionLabel: ''}
+                                                        : resolveWorkflowPromptChoiceFile(promptItem, effectiveChoiceValues);
+                                                    const hasChoice = formatTopicFile === null && Boolean(promptItem.choice) && promptItem.choiceOptions.length > 0;
                                                     const selectedChoiceLabel = hasChoice
                                                         ? String(effectiveChoiceValues[promptItem.choice] || '').trim()
                                                         : '';
@@ -2352,6 +2368,13 @@ export default function MarketingWorkflowDrawer({
                                                                 ) : null}
                                                             </Box>
                                                         </Box>
+                                                    ) : null;
+
+                                                    const formatTopicNote = formatTopicFile !== null ? (
+                                                        <Typography variant="caption" sx={{display: 'block', mb: 0.5, color: 'text.secondary'}}>
+                                                            Nhóm chủ đề không áp dụng cho dạng video này (chỉ dạng Kể chuyện mới chọn nhóm).{' '}
+                                                            {formatTopicFile ? 'Prompt tìm chủ đề theo dạng video: ' + formatTopicFile + '.' : 'Dạng Bảng xếp hạng không có prompt tìm chủ đề riêng.'}
+                                                        </Typography>
                                                     ) : null;
 
                                                     if (choicePending) {
@@ -2443,7 +2466,7 @@ export default function MarketingWorkflowDrawer({
                                                     if (breakdownPlan) {
                                                         return (
                                                             <Box key={itemKey} sx={{ minWidth: 0, width: '100%', mb: 0.5 }}>
-                                                                {choiceNode}
+                                                                {choiceNode}{formatTopicNote}
                                                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
                                                                     {updateButton}
                                                                     <Typography variant="body2" sx={{ fontWeight: 600 }}>
@@ -2481,7 +2504,7 @@ export default function MarketingWorkflowDrawer({
 
                                                     return (
                                                         <Box key={itemKey} sx={{ minWidth: 0 }}>
-                                                            {choiceNode}
+                                                            {choiceNode}{formatTopicNote}
                                                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
                                                                 {row}
                                                                 {updateButton}

@@ -703,7 +703,7 @@ export function useAgentVideoContent({ open, shortVideoId, onUploaded }: UseAgen
     const [savingSfxOnlyMissing, setSavingSfxOnlyMissing] = React.useState(false);
     const [generatingBeatAudio, setGeneratingBeatAudio] = React.useState<string | null>(null);
     const [mergingBeatAudio, setMergingBeatAudio] = React.useState(false);
-    const [agentClipAspect, setAgentClipAspect] = React.useState<ClipAspect>('9:16');
+    const [agentClipAspect, setAgentClipAspect] = React.useState<ClipAspect>('16:9');
     const [savingClipAspect, setSavingClipAspect] = React.useState(false);
     const [agentBeatFrequency, setAgentBeatFrequency] = React.useState<AgentBeatFrequency>('free');
     const [savingBeatFrequency, setSavingBeatFrequency] = React.useState(false);
