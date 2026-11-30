@@ -95,7 +95,7 @@ function formatJson(data: unknown): string {
 
 const server = new McpServer({
   name: 'biong-short-video',
-  version: '2.35.0',
+  version: '2.37.0',
 });
 
 const video3dId = z.number().int().positive();
@@ -187,6 +187,12 @@ server.tool(
     autopilot: z.boolean().optional().describe('Bỏ trống (MẶC ĐỊNH từ 29/11/2026) = chế độ điểm dừng: chạy không chờ tới hết kiểm tra chính sách YouTube rồi dừng hỏi "Làm beat 1" / "Autopilot đến hết", sau mỗi beat hỏi "Làm beat tiếp" / "Autopilot đến hết". true = user tự nói chạy tự động đến hết ngay từ đầu (trích autopilot_confirmation). false = user muốn duyệt từng công đoạn. Mọi gate kỹ thuật vẫn chạy.'),
     short_variant: z.boolean().optional().describe('Biến thể Short 9:16 (YouTube Shorts) của video dài: chỉ video story 16:9, thời lượng ≥ 90 s. Bỏ trống = tắt. Hỏi user khi chốt brief (Bật/Tắt). Bật thì sau khi video dài upload xong (autopilot.php finish trả short_variant.next) Agent chọn beat giữ/bỏ (không đổi lời), reviewer độc lập chấm một lần, rồi make-short.mjs ghép short.mp4 9:16 và ghi CMS. Docs: docs/short-video/short-variant.md.'),
     autopilot_confirmation: z.string().trim().min(1).max(4000).optional().describe('Bỏ trống: CMS ghi chỉ dẫn mặc định của workflow. Nếu user tự nói yêu cầu chạy tự động thì trích NGUYÊN VĂN. Dùng thay cho xác nhận từng beat của continue_beat.'),
+    plan: z.object({
+      batch_uid: z.string().min(1).max(80).optional().describe('Đợt gợi ý (short_video_3d_plan save_suggestions).'),
+      suggestion: z.number().int().positive().optional().describe('Số n của gợi ý trong đợt.'),
+      planned_publish_at: z.string().max(20).optional().describe('YYYY-MM-DD hoặc YYYY-MM-DD HH:MM (giờ VN). Bỏ trống = slot trống kế tiếp theo nhịp đăng (mặc định Thứ 3 + Thứ 6 19:00).'),
+      note: z.string().max(1000).optional(),
+    }).optional().describe('Kế hoạch nhiều video (30/11/2026): video này thuộc danh sách user đã chọn từ gợi ý → lên lịch đăng DỰ KIẾN (không đảm bảo đúng ngày). Có plan thì KHÔNG dừng hỏi kiểm tra cấu hình cho từng video: tạo hết rồi báo một bảng. Docs: docs/short-video/video-plan-schedule.md.'),
     character_style: z.enum(['default', 'stick-head', 'ink-toon', 'soft-clay', 'inflated', 'tiny-diorama', 'low-poly', 'voxel', 'paper-pop-up', 'spotlight-stage', 'block-avatar', 'brick-toy']).optional().describe('Style nhân vật: CHỈ nhân vật dựng theo một style atlas (runtime THREE.SVCast, hình viên thuốc đơn giản), bối cảnh vẫn theo từng beat như bình thường (engine threejs, video_format story). Bỏ trống = `default` (nhân vật bình thường, Character Designer; mặc định từ 22/11/2026, không hỏi user) cho video story Three.js không khoá style (video trước đó: stick-head từ 17/11 22:00, ink-toon 16/11–17/11); `default` = nhân vật bình thường (Character Designer); `stick-head` (Đầu tròn) = giữ nguyên nhân vật Character Designer, chỉ đổi đầu thành quả cầu màu da với mặt vẽ (THREE.SVStickHead, CMS tự gắn khi compose), cảm xúc phóng đại qua update(t,{emotion,...}); `block-avatar` (Người khối) = người khối đồ chơi qua THREE.SVCast: thân hộp, tay chân khối khớp vai/hông, đầu hộp bo góc mặt vẽ phẳng to, tóc/mũ khối, giữ màu và trang phục thiết kế (C.fromDesign). Không truyền style khác default cùng atlas_style (khoá style cả video đã gồm nhân vật). Khi chọn: visual beat 1 có `CAST SHEET:`, mỗi visual có dòng `CAST:`, HTML beat mặc định dựng nhân vật bằng `THREE.SVCast.create(<id>, {renderer})` trong khối `// SV-CAST BEGIN … END`; video shared không gán asset nhân vật. ink-toon: mọi đối tượng của bối cảnh cũng có viền mực 6,5 px — mọi HTML beat mặc định gọi `C.inkWorld(scene)` mỗi frame trước `C.frame(...)` (gate lưu kiểm). Không hỏi khi chốt brief; user nêu style khác thì truyền.'),
   },
   async (brief) => video3dRequest('start', brief)
@@ -226,6 +232,24 @@ server.tool(
         operation: z.enum(['get', 'confirm']),
         user_confirmation: z.string().trim().min(1).max(2000).optional().describe('confirm: NGUYÊN VĂN câu user báo đã kiểm tra xong cấu hình trên CMS; không tự viết.'),
       }).describe('Kiểm tra cấu hình trên CMS trước khi viết (30/11/2026, user quyết định): user chốt chủ đề → agent tự chốt cấu hình + gọi short_video_3d_start NGAY (không hỏi từng mục trong chat) → đưa user tới CMS (settings_confirmation.where) và DỪNG → user sửa trên CMS rồi quay lại xác nhận → confirm: lưu xác nhận + trả cấu hình đọc lại MỘT lần từ DB; từ đó chỉ dùng cấu hình này, bỏ giá trị đã bàn trong chat. get = cấu hình hiện tại + trạng thái xác nhận (changed_since_confirm). Video tạo từ 30/11/2026 19:30: script_prompt / script_review từ chối settings_confirmation_required khi chưa confirm.'),
+      z.object({
+        action: z.literal('resume'),
+        operation: z.enum(['get', 'save']),
+        stage: z.string().optional().describe('save: settings | script | script_review | policy_check | beats | audio | assets | visuals | html | sound | render_upload | publish | topic | research | retro | short_variant | note'),
+        summary: z.string().max(4000).optional().describe('save: việc đã làm + kết quả của bước (bắt buộc).'),
+        data: z.record(z.unknown()).optional().describe('save: dữ liệu cần để làm tiếp mà DB chưa có (thẻ chủ đề, bằng chứng trend, mã nhân vật đã chọn, quyết định cảnh…); ≤ 60 KB, gộp theo key vào data cũ của bước.'),
+        replace_data: z.boolean().optional(),
+        files: z.array(z.string()).max(40).optional().describe('save: đường dẫn file trên máy (nháp beat, review.json, plan.json…).'),
+        decisions: z.array(z.string()).max(20).optional().describe('save: quyết định của user/agent cần nhớ (ghi kèm thời điểm).'),
+        open_issues: z.array(z.string()).max(30).optional().describe('save: việc còn mở — THAY danh sách cũ ([] = hết việc mở).'),
+        next: z.string().max(2000).optional().describe('save: bước tiếp theo cụ thể.'),
+      }).describe('Context để TIẾP TỤC video (30/11/2026, user quyết định). get = MỘT lần đọc duy nhất khi user gọi "/biong-video-html-3d <id> tiếp tục": tiến độ suy từ DB (bước hiện tại + next_action + beat tiếp), cấu hình đọc từ DB, lịch đăng, context đã lưu (tóm tắt từng bước, data, file, quyết định, việc mở, bước tiếp). Không gọi status/get_context để điều tra lại. save = BẮT BUỘC sau mỗi bước xong (chủ đề, cấu hình, kịch bản, review, policy, chia beat, audio, asset, visual, MỖI beat HTML, SFX/BGM, render/upload, đăng, retro). CLI: php scripts/beat-html/resume.php --video=<id> [--save …].'),
+      z.object({
+        action: z.literal('schedule'),
+        operation: z.enum(['get', 'set', 'remove']),
+        planned_publish_at: z.string().max(20).optional().describe('set: YYYY-MM-DD hoặc YYYY-MM-DD HH:MM; bỏ trống = slot trống kế tiếp.'),
+        note: z.string().max(1000).optional(),
+      }).describe('Ngày đăng DỰ KIẾN của video trên lịch CMS (Marketing → nút "Lịch video"). Chỉ đổi khi user yêu cầu; user cũng kéo thả trên CMS.'),
       z.object({ action: z.literal('script_prompt') })
         .describe('PROMPT KỊCH BẢN DUY NHẤT của video (29/11/2026): prompt gốc của nhóm chủ đề / dạng video + khối dạng video + kiểu lời + biểu cảm + độ dễ hiểu + đặc tính, đã ghép sẵn. Viết kịch bản CHỈ từ prompt này; không đọc lẻ các file prompt.'),
       z.object({
@@ -362,6 +386,42 @@ server.tool(
     ]),
   },
   async ({ short_video_id, step: { action, ...input } }) => video3dRequest(action, input, short_video_id)
+);
+
+server.tool(
+  'short_video_3d_plan',
+  'Gợi ý NHIỀU video + lịch đăng dự kiến (30/11/2026, user quyết định; docs/short-video/video-plan-schedule.md). Luồng: context (lịch, slot trống, tiêu đề gần đây, nhịp đăng) → nghiên cứu MỘT lượt trend + evergreen → save_suggestions (6–12 gợi ý, A trend / B evergreen) → trình bảng đánh số, user chọn nhiều → arrange {batch_uid, picks} (sắp theo độ gấp: hạn publish_by gần nhất trước, rồi tác động cao, công sức thấp — KHÔNG xếp hết trend lên đầu) → short_video_3d_start cho từng gợi ý kèm plan {batch_uid, suggestion} (nhận slot đã sắp) → báo bảng ID / tiêu đề / ngày dự kiến. Lịch chỉ là dự kiến; user tự hoàn thành từng video bằng "/biong-video-html-3d <id> tiếp tục" (resume get).',
+  {
+    operation: z.enum(['context', 'save_suggestions', 'arrange', 'batch', 'calendar', 'settings_get', 'settings_set']),
+    picks: z.array(z.number().int().positive()).min(1).max(40).optional().describe('arrange: các số gợi ý user đã chọn. Trả thứ tự đăng theo độ gấp + slot + lý do; start kèm plan {batch_uid, suggestion} tự nhận slot này.'),
+    title: z.string().max(200).optional().describe('save_suggestions: tên đợt.'),
+    research: z.string().max(30000).optional().describe('save_suggestions: khối YOUTUBE TREND EVIDENCE + EVERGREEN EVIDENCE (+ CHANNEL EVIDENCE) đã dùng.'),
+    suggestions: z.array(z.object({
+      topic: z.string().min(1).max(200),
+      video_format: z.enum(['story', 'showcase', 'explainer', 'watch_talk']),
+      kind: z.enum(['trend', 'evergreen']),
+      hook: z.string().max(400).optional(),
+      why: z.string().max(1200).optional().describe('Vì sao đáng làm (tín hiệu trend / evergreen, khoảng trống nội dung).'),
+      evidence: z.string().max(2000).optional(),
+      topic_group: z.string().max(40).optional().describe('Chỉ story.'),
+      explainer_arc: z.enum(['build_up', 'anatomy', 'compare']).optional(),
+      duration_sec: z.number().int().min(15).max(3600).optional(),
+      effort: z.enum(['low', 'medium', 'high']).optional().describe('Công sức ước lượng (số beat, bối cảnh, nhân vật).'),
+      publish_window: z.string().max(200).optional().describe('vd. "trong 2 tuần (trend đang lên)" | "bất kỳ lúc nào".'),
+      publish_by: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Hạn đăng còn giá trị (YYYY-MM-DD): hết sóng trend, trước mùa/sự kiện. Trend: ước từ đà tăng trên Google Trends / ngày phát hành; bỏ trống = tính 3 tuần. Evergreen thường bỏ trống.'),
+      publish_after: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Không đăng trước ngày này (evergreen theo mùa, sự kiện chưa tới).'),
+      impact: z.number().int().min(1).max(5).optional().describe('Giá trị kỳ vọng 1–5 (độ lớn nhu cầu theo evidence, khớp kênh). Bỏ trống = 3.'),
+    })).min(1).max(40).optional(),
+    batch_uid: z.string().max(80).optional().describe('batch: đợt cần đọc.'),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    settings: z.object({
+      weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7).optional().describe('ISO: 1 = Thứ 2 … 7 = Chủ nhật.'),
+      time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+      lead_days: z.number().int().min(0).max(60).optional(),
+    }).optional().describe('settings_set: nhịp đăng (chỉ khi user yêu cầu đổi).'),
+  },
+  async (input) => video3dRequest('plan', input)
 );
 
 server.tool(

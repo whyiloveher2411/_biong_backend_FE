@@ -18,6 +18,7 @@ import useConfirmDialog from 'hook/useConfirmDialog'
 import useAjax from 'hook/useApi'
 import Dialog from 'components/molecules/Dialog'
 import { groupActionsForMenu } from 'components/atoms/PostType/groupActionsForMenu'
+import { useNavigate } from 'react-router-dom'
 const useStyles = makeCSS((theme: Theme) => ({
     root: {
         width: '100%',
@@ -95,8 +96,14 @@ const SearchBar = ({ type, data, onSearch, onFilter, className = '', value, more
 
     const useAjaxAction = useAjax();
     const confirm = useConfirmDialog();
+    const navigate = useNavigate();
 
     const handleActionEvent = (item: IActionPostType, index: number) => () => {
+        // Navigation item (global_actions[].link without link_api): open a CMS page, no API call, no confirm.
+        if (item.link && !item.link_api) {
+            navigate(item.link);
+            return;
+        }
         const globalActionPayload = {
             ...globalActionsRequestSourceMain,
             post_type: type,

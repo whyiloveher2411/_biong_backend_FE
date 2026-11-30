@@ -13,6 +13,9 @@ import { ShowPostTypeData } from '.'
 
 export { globalActionsRequestSourceMain } from './globalActionsRequestSource'
 
+// Publish calendar of planned short videos (docs/short-video/video-plan-schedule.md); loaded only on the short video list.
+const MarketingVideoPlanDrawer = React.lazy(() => import('plugins/Vn4ELearning/AddOn/CreateData/Tabs/AppMobile/Marketing/VideoPlan/MarketingVideoPlanDrawer'))
+
 const useStyles = makeCSS((theme: Theme) => ({
     root: {
         marginBottom: theme.spacing(3)
@@ -24,6 +27,8 @@ const Header = ({ data, className, ...rest }: { [key: string]: ANY, data: false 
     const classes = useStyles();
 
     const navigate = useNavigate();
+
+    const [openVideoPlan, setOpenVideoPlan] = React.useState(false);
 
     if (data !== false) {
         return (
@@ -69,6 +74,13 @@ const Header = ({ data, className, ...rest }: { [key: string]: ANY, data: false 
                                     }}
                                 >
                                     {
+                                        data.type === 'spacedev_app_short_video' ?
+                                            <Button variant="contained" color="primary" startIcon={<Icon icon="DateRangeOutlined" />} onClick={() => setOpenVideoPlan(true)} sx={{ textTransform: 'none' }}>
+                                                Lịch video
+                                            </Button>
+                                            : null
+                                    }
+                                    {
                                         data.config.links?.map((link, i) => (
                                             <Button variant="contained" color={window.location.pathname.includes(link.url) ? "primary" : "inherit"} component={Link} to={link.url} key={i}>
                                                 {link.title}
@@ -78,6 +90,13 @@ const Header = ({ data, className, ...rest }: { [key: string]: ANY, data: false 
                                 </Box>
                             </Box>
                         </>
+                }
+                {
+                    openVideoPlan ?
+                        <React.Suspense fallback={null}>
+                            <MarketingVideoPlanDrawer open={openVideoPlan} onClose={() => setOpenVideoPlan(false)} />
+                        </React.Suspense>
+                        : null
                 }
             </div >
         )
