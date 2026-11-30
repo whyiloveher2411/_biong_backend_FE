@@ -646,6 +646,25 @@ export default function MarketingWorkflowDrawer({
     const dialogueEmotionLegacy = !effectiveChoiceValues['dialogue-emotion'] && workflowOutputs['__dialogue-emotion-source'] === 'legacy';
 
     /**
+     * Option kịch bản (29/11/2026, sổ prompts/workflow/video-html/script-options.json): độ dễ hiểu (`script-clarity`, chọn một)
+     * + đặc tính (`script-traits`, chọn nhiều, phân cách dấu phẩy; "" = không đặc tính). Chưa chọn: mặc định theo dạng video
+     * do backend trả về (`__script-*-resolved`). Agent nhận mọi luật kịch bản đã ghép qua MCP action script_prompt.
+     */
+    type ScriptOptionItem = {id: string; label: string; description?: string};
+    const readOptionList = (raw: unknown): ScriptOptionItem[] => (Array.isArray(raw) ? raw as ScriptOptionItem[] : []);
+    const scriptClarityOptions = readOptionList(workflowOutputs['__script-clarity-options'] as unknown);
+    const scriptTraitOptions = readOptionList(workflowOutputs['__script-traits-options'] as unknown);
+    const scriptClarityPicked = scriptClarityOptions.some((o) => o.id === effectiveChoiceValues['script-clarity']);
+    const scriptClarity = scriptClarityPicked ? effectiveChoiceValues['script-clarity'] : (workflowOutputs['__script-clarity-resolved'] || 'plain');
+    const parseTraits = (raw: unknown) => String(raw || '').split(',').map((t) => t.trim())
+        .filter((t) => t !== '' && scriptTraitOptions.some((o) => o.id === t));
+    // Không chọn gì (chưa lưu, lưu rỗng, hoặc không còn đặc tính dùng được cho dạng hiện tại) = mặc định của dạng video.
+    const scriptTraitsPicked = parseTraits(effectiveChoiceValues['script-traits']);
+    const scriptTraits: string[] = scriptTraitsPicked.length > 0 ? scriptTraitsPicked : parseTraits(workflowOutputs['__script-traits-resolved']);
+    const scriptTraitsDefault = scriptTraitsPicked.length === 0;
+    const scriptOptionsCustom = scriptClarityPicked || !scriptTraitsDefault;
+
+    /**
      * Tần suất hiệu ứng hình ảnh (`vfx-density`, bộ kit THREE.SVFx, chỉ Three.js): none | medium | high.
      * Chưa chọn: backend trả `__vfx-density-resolved` (high cho video tạo từ 16/11/2026) và `__vfx-density-source`
      * (`legacy` = video cũ, giữ quy tắc cũ cho tới khi chọn).
@@ -713,7 +732,14 @@ export default function MarketingWorkflowDrawer({
             return;
         }
         const previous = draftChoiceValues;
-        const next = { ...savedChoiceValues, [choiceName]: label };
+        const next: Record<string, string> = { ...savedChoiceValues, [choiceName]: label };
+        // Đổi dạng video / nhóm chủ đề: bỏ lựa chọn kịch bản cũ để video nhận option mặc định của dạng mới (user 29/11/2026).
+        if ((choiceName === 'video-format' || choiceName === 'nhom-chu-de') && savedChoiceValues[choiceName] !== label) {
+            delete next['script-clarity'];
+            delete next['script-traits'];
+        }
+        // Lựa chọn rỗng = chưa chọn → không lưu key, backend dùng mặc định của dạng video.
+        if ((choiceName === 'script-traits' || choiceName === 'script-clarity') && label === '') delete next[choiceName];
         setDraftChoiceValues(next);
         setSavingChoice(choiceName);
         const result = await saveWorkflowOutput(
@@ -740,6 +766,28 @@ export default function MarketingWorkflowDrawer({
             }));
         }
     }, [workflow, savingChoice, shortVideoId, draftChoiceValues, savedChoiceValues, api]);
+    /** Bật/tắt một đặc tính kịch bản (chọn nhiều); lưu cả danh sách vào `script-traits` (bỏ hết = về mặc định). */
+    const toggleScriptTrait = (traitId: string, current: string[]) => {
+        const next = current.includes(traitId) ? current.filter((t) => t !== traitId) : [...current, traitId];
+        void handleSelectChoice('script-traits', next.join(','));
+    };
+    /** Bỏ lựa chọn kịch bản riêng của video (độ dễ hiểu + đặc tính) để dùng mặc định của dạng video. */
+    const resetScriptOptions = React.useCallback(async () => {
+        const sid = Number(shortVideoId || 0);
+        if (!workflow || !sid || savingChoice) return;
+        const next: Record<string, string> = { ...savedChoiceValues };
+        delete next['script-clarity'];
+        delete next['script-traits'];
+        setDraftChoiceValues(next);
+        setSavingChoice('script-traits');
+        const result = await saveWorkflowOutput(sid, workflow.key, WORKFLOW_PROMPT_CHOICE_KEY, JSON.stringify(next));
+        setSavingChoice('');
+        if (!result.ok) {
+            api.showMessage(result.message || 'Không lưu được lựa chọn', 'error');
+            return;
+        }
+        if (result.outputs) setOutputs(result.outputs);
+    }, [workflow, shortVideoId, savingChoice, savedChoiceValues, api]);
 
     /**
      * Context thay key khi copy prompt = outputs đã lưu + biến inputPrompt + promptContext (topic...)
@@ -1639,30 +1687,6 @@ export default function MarketingWorkflowDrawer({
                             {renderEngine === 'threejs' && videoFormat === 'explainer' && (
                                 <>
                                     <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
-                                        <Typography variant="subtitle2" sx={{minWidth: 96}}>Khung kịch bản</Typography>
-                                        <ToggleButtonGroup exclusive size="small" color="primary"
-                                            value={explainerArc}
-                                            onChange={(_, value) => { if (value) void handleSelectChoice('explainer-arc', value); }}
-                                            disabled={Boolean(savingChoice)} aria-label="Khung kịch bản explainer"
-                                            sx={{'& .MuiToggleButton-root': {textTransform: 'none', fontWeight: 600, px: 1.5, py: 0.5}}}>
-                                            <ToggleButton value="build_up">Dựng dần (mặc định)</ToggleButton>
-                                            <ToggleButton value="anatomy">Giải phẫu đồ vật có sẵn</ToggleButton>
-                                        </ToggleButtonGroup>
-                                    </Stack>
-                                    {explainerArc === 'build_up' && (
-                                        <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
-                                            <Typography variant="subtitle2" sx={{minWidth: 96}}>Dựng từ</Typography>
-                                            <ToggleButtonGroup exclusive size="small" color="primary"
-                                                value={explainerOrigin}
-                                                onChange={(_, value) => { if (value) void handleSelectChoice('explainer-origin', value); }}
-                                                disabled={Boolean(savingChoice)} aria-label="Nguồn dựng dần"
-                                                sx={{'& .MuiToggleButton-root': {textTransform: 'none', fontWeight: 600, px: 1.5, py: 0.5}}}>
-                                                <ToggleButton value="object">Chỉ dựng dần đồ vật (mặc định)</ToggleButton>
-                                                <ToggleButton value="history">Từ nguyên thuỷ qua lịch sử</ToggleButton>
-                                            </ToggleButtonGroup>
-                                        </Stack>
-                                    )}
-                                    <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
                                         <Typography variant="subtitle2" sx={{minWidth: 96}}>Look</Typography>
                                         <ToggleButtonGroup exclusive size="small" color="primary"
                                             value={explainerLook}
@@ -1673,64 +1697,140 @@ export default function MarketingWorkflowDrawer({
                                             <ToggleButton value="real">Chân thực (PBR)</ToggleButton>
                                         </ToggleButtonGroup>
                                     </Stack>
-                                    <Typography variant="caption" sx={{display: 'block', mt: 0.75, color: 'text.secondary'}}>
-                                        {explainerArc === 'build_up'
-                                            ? 'Dựng dần: mở bằng bản thô nhất ("nếu bạn… là bạn đã có…"), mỗi vòng "nhưng [sự cố] → vì vậy bạn [thêm một bộ phận] → đó chính là [tên]"; một mô hình lớn dần qua các beat ở một công trường chung; chữ lời kể hiện 1–3 từ to ở phía trên khung, tên bộ phận đổi màu. Toàn lời kể, style atlas tắt; review kịch bản bằng người nghe lạnh + kiểm chứng kiến thức.'
-                                            : 'Giải phẫu: hook câu hỏi → cơ chế từng lớp của đồ vật hoàn chỉnh (studio sạch, vỏ trong suốt, hạt khí, mức lỏng, nhãn chỉ bộ phận) → hiểu lầm → việc cần làm; karaoke ở đáy. Style atlas tắt; review kịch bản bằng người nghe lạnh + kiểm chứng kiến thức.'}
-                                    </Typography>
                                 </>
                             )}
-                            {(videoFormat === 'story' || videoFormat === 'watch_talk') && (
-                                <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
-                                    <Typography variant="subtitle2" sx={{minWidth: 96}}>Lời thoại</Typography>
-                                    <ToggleButtonGroup exclusive size="small" color="primary"
-                                        value={narrativeStyle}
-                                        onChange={(_, value) => { if (value) void handleSelectChoice('narrative-style', value); }}
-                                        disabled={Boolean(savingChoice)} aria-label="Lời thoại"
-                                        sx={{'& .MuiToggleButton-root': {textTransform: 'none', fontWeight: 600, px: 1.5, py: 0.5}}}>
-                                        <ToggleButton value="narration" disabled={videoFormat === 'watch_talk'}>Toàn lời kể</ToggleButton>
-                                        <ToggleButton value="mixed" disabled={videoFormat === 'watch_talk'}>{videoFormat === 'watch_talk' ? 'Kể nhiều + thoại' : 'Kể nhiều + thoại (mặc định)'}</ToggleButton>
-                                        <ToggleButton value="dialogue-heavy">{videoFormat === 'watch_talk' ? 'Kể ít + thoại nhiều (mặc định)' : 'Kể ít + thoại nhiều'}</ToggleButton>
-                                        <ToggleButton value="dialogue" disabled={voiceMode === 'mixed'}>Toàn thoại</ToggleButton>
-                                    </ToggleButtonGroup>
-                                </Stack>
-                            )}
-                            {(videoFormat === 'story' || videoFormat === 'watch_talk') && narrativeStyle !== 'mixed' && (
-                                <Typography variant="caption" sx={{display: 'block', mt: 0.75, color: 'text.secondary'}}>
-                                    {narrativeStyle === 'narration'
-                                        ? 'Toàn lời kể: một giọng dẫn truyện kể cả video, nhân vật chỉ diễn (không mở miệng nói, không bong bóng thoại).'
-                                        : narrativeStyle === 'dialogue-heavy'
-                                            ? 'Kể ít + thoại nhiều: thoại nhân vật gánh câu chuyện (ít nhất 55% lời, ít nhất 2 vai nói), lời dẫn chỉ nối cảnh, nói tiền đề và đúc kết.'
-                                            : 'Toàn thoại: mọi lời là thoại nhân vật, không có người dẫn truyện; hook, giải thích, đúc kết và CTA đều do nhân vật nói. Không dùng cùng Voice vừa.'}
-                                    {' '}Chọn trước khi viết kịch bản; kịch bản sai kiểu lời sẽ bị từ chối khi lưu.
+                            {/* Kịch bản (29/11/2026): MỌI lựa chọn ảnh hưởng tới kịch bản ở một chỗ; agent đọc chúng qua MCP script_prompt. */}
+                            <Box sx={{mt: 1.5, p: 1.25, border: 1, borderColor: 'divider', borderRadius: 1}}>
+                                <Typography variant="subtitle2" sx={{fontWeight: 700}}>Kịch bản</Typography>
+                                <Typography variant="caption" sx={{display: 'block', color: 'text.secondary'}}>
+                                    Mọi lựa chọn ảnh hưởng tới kịch bản nằm ở đây. Mặc định theo dạng video; agent nhận đủ luật đã ghép qua MCP script_prompt, 2 reviewer chấm theo đúng các lựa chọn này.
                                 </Typography>
-                            )}
-                            {(videoFormat === 'story' || videoFormat === 'watch_talk') && narrativeStyle !== 'narration' && (
-                                <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
-                                    <Typography variant="subtitle2" sx={{minWidth: 96}}>Biểu cảm thoại</Typography>
-                                    <ToggleButtonGroup exclusive size="small" color="primary"
-                                        value={dialogueEmotionLegacy ? null : dialogueEmotion}
-                                        onChange={(_, value) => { if (value) void handleSelectChoice('dialogue-emotion', value); }}
-                                        disabled={Boolean(savingChoice)} aria-label="Biểu cảm thoại"
-                                        sx={{'& .MuiToggleButton-root': {textTransform: 'none', fontWeight: 600, px: 1.5, py: 0.5}}}>
-                                        <ToggleButton value="low">Ít biểu cảm</ToggleButton>
-                                        <ToggleButton value="medium">Biểu cảm vừa</ToggleButton>
-                                        <ToggleButton value="high">Nhiều biểu cảm (mặc định)</ToggleButton>
-                                    </ToggleButtonGroup>
-                                </Stack>
-                            )}
-                            {(videoFormat === 'story' || videoFormat === 'watch_talk') && narrativeStyle !== 'narration' && (
-                                <Typography variant="caption" sx={{display: 'block', mt: 0.75, color: 'text.secondary'}}>
-                                    {dialogueEmotionLegacy
-                                        ? 'Video cũ chưa chọn mức biểu cảm: giữ cách viết thoại cũ cho tới khi chọn.'
-                                        : dialogueEmotion === 'high'
-                                            ? 'Nhiều biểu cảm: mọi câu thoại có cảm xúc rõ (câu cảm thán, hỏi gắt, thán từ, câu bỏ lửng), tình huống gây phản ứng mạnh, cảm xúc lên đỉnh ở lúc tưởng thua; ít nhất một nửa lượt thoại có chỉ dẫn giọng (feeling hoặc <gasp>, <laugh>…).'
-                                            : dialogueEmotion === 'medium'
-                                                ? 'Biểu cảm vừa: lời tự nhiên, cảm xúc rõ ở hook, bước ngoặt, cao trào và kết.'
-                                                : 'Ít biểu cảm: lời tự nhiên, tiết chế; cảm xúc đến từ tình huống.'}
-                                    {' '}Ảnh hưởng nội dung kịch bản, giọng đọc và diễn xuất nhân vật.
-                                </Typography>
-                            )}
+                                {renderEngine === 'threejs' && videoFormat === 'explainer' && (
+                                    <>
+                                        <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
+                                            <Typography variant="subtitle2" sx={{minWidth: 96}}>Khung kịch bản</Typography>
+                                            <ToggleButtonGroup exclusive size="small" color="primary"
+                                                value={explainerArc}
+                                                onChange={(_, value) => { if (value) void handleSelectChoice('explainer-arc', value); }}
+                                                disabled={Boolean(savingChoice)} aria-label="Khung kịch bản explainer"
+                                                sx={{'& .MuiToggleButton-root': {textTransform: 'none', fontWeight: 600, px: 1.5, py: 0.5}}}>
+                                                <ToggleButton value="build_up">Dựng dần (mặc định)</ToggleButton>
+                                                <ToggleButton value="anatomy">Giải phẫu đồ vật có sẵn</ToggleButton>
+                                            </ToggleButtonGroup>
+                                        </Stack>
+                                        {explainerArc === 'build_up' && (
+                                            <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
+                                                <Typography variant="subtitle2" sx={{minWidth: 96}}>Dựng từ</Typography>
+                                                <ToggleButtonGroup exclusive size="small" color="primary"
+                                                    value={explainerOrigin}
+                                                    onChange={(_, value) => { if (value) void handleSelectChoice('explainer-origin', value); }}
+                                                    disabled={Boolean(savingChoice)} aria-label="Nguồn dựng dần"
+                                                    sx={{'& .MuiToggleButton-root': {textTransform: 'none', fontWeight: 600, px: 1.5, py: 0.5}}}>
+                                                    <ToggleButton value="object">Chỉ dựng dần đồ vật (mặc định)</ToggleButton>
+                                                    <ToggleButton value="history">Từ nguyên thuỷ qua lịch sử</ToggleButton>
+                                                </ToggleButtonGroup>
+                                            </Stack>
+                                        )}
+                                        <Typography variant="caption" sx={{display: 'block', mt: 0.75, color: 'text.secondary'}}>
+                                            {explainerArc === 'build_up'
+                                                ? 'Dựng dần: mở bằng bản thô nhất ("nếu bạn… là bạn đã có…"), mỗi vòng "nhưng [sự cố] → vì vậy bạn [thêm một bộ phận] → đó chính là [tên]"; một mô hình lớn dần qua các beat ở một công trường chung; chữ lời kể hiện 1–3 từ to ở phía trên khung, tên bộ phận đổi màu. Toàn lời kể, style atlas tắt; review kịch bản bằng người nghe lạnh + kiểm chứng kiến thức.'
+                                                : 'Giải phẫu: hook câu hỏi → cơ chế từng lớp của đồ vật hoàn chỉnh (studio sạch, vỏ trong suốt, hạt khí, mức lỏng, nhãn chỉ bộ phận) → hiểu lầm → việc cần làm; karaoke ở đáy. Style atlas tắt; review kịch bản bằng người nghe lạnh + kiểm chứng kiến thức.'}
+                                        </Typography>
+                                    </>
+                                )}
+                                {(videoFormat === 'story' || videoFormat === 'watch_talk') && (
+                                    <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
+                                        <Typography variant="subtitle2" sx={{minWidth: 96}}>Lời thoại</Typography>
+                                        <ToggleButtonGroup exclusive size="small" color="primary"
+                                            value={narrativeStyle}
+                                            onChange={(_, value) => { if (value) void handleSelectChoice('narrative-style', value); }}
+                                            disabled={Boolean(savingChoice)} aria-label="Lời thoại"
+                                            sx={{'& .MuiToggleButton-root': {textTransform: 'none', fontWeight: 600, px: 1.5, py: 0.5}}}>
+                                            <ToggleButton value="narration" disabled={videoFormat === 'watch_talk'}>Toàn lời kể</ToggleButton>
+                                            <ToggleButton value="mixed" disabled={videoFormat === 'watch_talk'}>{videoFormat === 'watch_talk' ? 'Kể nhiều + thoại' : 'Kể nhiều + thoại (mặc định)'}</ToggleButton>
+                                            <ToggleButton value="dialogue-heavy">{videoFormat === 'watch_talk' ? 'Kể ít + thoại nhiều (mặc định)' : 'Kể ít + thoại nhiều'}</ToggleButton>
+                                            <ToggleButton value="dialogue" disabled={voiceMode === 'mixed'}>Toàn thoại</ToggleButton>
+                                        </ToggleButtonGroup>
+                                    </Stack>
+                                )}
+                                {(videoFormat === 'story' || videoFormat === 'watch_talk') && narrativeStyle !== 'mixed' && (
+                                    <Typography variant="caption" sx={{display: 'block', mt: 0.75, color: 'text.secondary'}}>
+                                        {narrativeStyle === 'narration'
+                                            ? 'Toàn lời kể: một giọng dẫn truyện kể cả video, nhân vật chỉ diễn (không mở miệng nói, không bong bóng thoại).'
+                                            : narrativeStyle === 'dialogue-heavy'
+                                                ? 'Kể ít + thoại nhiều: thoại nhân vật gánh câu chuyện (ít nhất 55% lời, ít nhất 2 vai nói), lời dẫn chỉ nối cảnh, nói tiền đề và đúc kết.'
+                                                : 'Toàn thoại: mọi lời là thoại nhân vật, không có người dẫn truyện; hook, giải thích, đúc kết và CTA đều do nhân vật nói. Không dùng cùng Voice vừa.'}
+                                        {' '}Chọn trước khi viết kịch bản; kịch bản sai kiểu lời sẽ bị từ chối khi lưu.
+                                    </Typography>
+                                )}
+                                {(videoFormat === 'story' || videoFormat === 'watch_talk') && narrativeStyle !== 'narration' && (
+                                    <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
+                                        <Typography variant="subtitle2" sx={{minWidth: 96}}>Biểu cảm thoại</Typography>
+                                        <ToggleButtonGroup exclusive size="small" color="primary"
+                                            value={dialogueEmotionLegacy ? null : dialogueEmotion}
+                                            onChange={(_, value) => { if (value) void handleSelectChoice('dialogue-emotion', value); }}
+                                            disabled={Boolean(savingChoice)} aria-label="Biểu cảm thoại"
+                                            sx={{'& .MuiToggleButton-root': {textTransform: 'none', fontWeight: 600, px: 1.5, py: 0.5}}}>
+                                            <ToggleButton value="low">Ít biểu cảm</ToggleButton>
+                                            <ToggleButton value="medium">Biểu cảm vừa</ToggleButton>
+                                            <ToggleButton value="high">Nhiều biểu cảm (mặc định)</ToggleButton>
+                                        </ToggleButtonGroup>
+                                    </Stack>
+                                )}
+                                {(videoFormat === 'story' || videoFormat === 'watch_talk') && narrativeStyle !== 'narration' && (
+                                    <Typography variant="caption" sx={{display: 'block', mt: 0.75, color: 'text.secondary'}}>
+                                        {dialogueEmotionLegacy
+                                            ? 'Video cũ chưa chọn mức biểu cảm: giữ cách viết thoại cũ cho tới khi chọn.'
+                                            : dialogueEmotion === 'high'
+                                                ? 'Nhiều biểu cảm: mọi câu thoại có cảm xúc rõ (câu cảm thán, hỏi gắt, thán từ, câu bỏ lửng), tình huống gây phản ứng mạnh, cảm xúc lên đỉnh ở lúc tưởng thua; ít nhất một nửa lượt thoại có chỉ dẫn giọng (feeling hoặc <gasp>, <laugh>…).'
+                                                : dialogueEmotion === 'medium'
+                                                    ? 'Biểu cảm vừa: lời tự nhiên, cảm xúc rõ ở hook, bước ngoặt, cao trào và kết.'
+                                                    : 'Ít biểu cảm: lời tự nhiên, tiết chế; cảm xúc đến từ tình huống.'}
+                                        {' '}Ảnh hưởng nội dung kịch bản, giọng đọc và diễn xuất nhân vật.
+                                    </Typography>
+                                )}
+                                {scriptClarityOptions.length > 0 ? (
+                                    <>
+                                        <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
+                                            <Typography variant="subtitle2" sx={{minWidth: 96}}>Độ dễ hiểu</Typography>
+                                            <ToggleButtonGroup exclusive size="small" color="primary"
+                                                value={scriptClarity}
+                                                onChange={(_, value) => { if (value) void handleSelectChoice('script-clarity', value); }}
+                                                disabled={Boolean(savingChoice)} aria-label="Độ dễ hiểu"
+                                                sx={{'& .MuiToggleButton-root': {textTransform: 'none', fontWeight: 600, px: 1.5, py: 0.5}}}>
+                                                {scriptClarityOptions.map((o) => (
+                                                    <Tooltip key={o.id} title={o.description || ''}>
+                                                        <ToggleButton value={o.id}>{o.label}</ToggleButton>
+                                                    </Tooltip>
+                                                ))}
+                                            </ToggleButtonGroup>
+                                        </Stack>
+                                        <Stack direction={{xs: 'column', sm: 'row'}} alignItems="flex-start" gap={1} sx={{mt: 1}}>
+                                            <Typography variant="subtitle2" sx={{minWidth: 96, pt: 0.5}}>Đặc tính</Typography>
+                                            <Stack direction="row" flexWrap="wrap" gap={0.75} aria-label="Đặc tính kịch bản">
+                                                {scriptTraitOptions.map((o) => {
+                                                    const on = scriptTraits.includes(o.id);
+                                                    return (
+                                                        <Tooltip key={o.id} title={o.description || ''}>
+                                                            <Chip size="small" label={o.label} color={on ? 'primary' : 'default'} variant={on ? 'filled' : 'outlined'}
+                                                                icon={on ? <CheckIcon /> : undefined} disabled={Boolean(savingChoice)}
+                                                                onClick={() => toggleScriptTrait(o.id, scriptTraits)} />
+                                                        </Tooltip>
+                                                    );
+                                                })}
+                                            </Stack>
+                                        </Stack>
+                                        <Stack direction="row" alignItems="center" gap={1} sx={{mt: 0.75}} flexWrap="wrap">
+                                            <Typography variant="caption" sx={{color: 'text.secondary', flex: 1, minWidth: 240}}>
+                                                {scriptOptionsCustom ? 'Video này đang dùng lựa chọn riêng. ' : 'Đang dùng mặc định của dạng video. '}Chọn nhiều được; bỏ hết hoặc đổi dạng video thì quay về mặc định của dạng video. Đặc tính là yêu cầu bắt buộc với người viết và là tiêu chí chặn của reviewer; đổi khi đã có kịch bản thì phải viết lại và review lại.
+                                            </Typography>
+                                            {scriptOptionsCustom && (
+                                                <Button size="small" variant="text" disabled={Boolean(savingChoice)} onClick={() => { void resetScriptOptions(); }}>Dùng mặc định</Button>
+                                            )}
+                                        </Stack>
+                                    </>
+                                ) : null}
+                            </Box>
                             <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
                                 <Typography variant="subtitle2" sx={{minWidth: 96}}>Chế độ voice</Typography>
                                 <ToggleButtonGroup exclusive size="small" color="primary"

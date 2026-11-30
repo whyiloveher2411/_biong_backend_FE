@@ -95,19 +95,23 @@ function formatJson(data: unknown): string {
 
 const server = new McpServer({
   name: 'biong-short-video',
-  version: '2.29.0',
+  version: '2.32.0',
 });
 
 const video3dId = z.number().int().positive();
 
-// Autopilot flag per video (status/start/autopilot/continue_beat responses carry it; fetched once otherwise).
-const autopilotByVideo = new Map<number, boolean>();
+// Autopilot mode per video: autopilot | checkpoint (default 29/11/2026) | review (status/start/autopilot responses carry it; fetched once otherwise).
+type AutopilotMode = 'autopilot' | 'checkpoint' | 'review';
+const autopilotByVideo = new Map<number, AutopilotMode>();
 function rememberAutopilot(id: number | undefined, raw: unknown) {
   if (!id || typeof raw !== 'object' || raw === null) return;
   const r = raw as Record<string, unknown>;
   const a = r.autopilot;
-  if (typeof a === 'boolean') autopilotByVideo.set(id, a);
-  else if (typeof a === 'object' && a !== null && typeof (a as Record<string, unknown>).enabled === 'boolean') autopilotByVideo.set(id, (a as Record<string, boolean>).enabled);
+  if (typeof a === 'object' && a !== null) {
+    const o = a as Record<string, unknown>;
+    if (o.mode === 'autopilot' || o.mode === 'checkpoint' || o.mode === 'review') autopilotByVideo.set(id, o.mode);
+    else if (typeof o.enabled === 'boolean') autopilotByVideo.set(id, o.enabled ? 'autopilot' : 'review');
+  } else if (a === true) autopilotByVideo.set(id, 'autopilot');
 }
 
 async function video3dRequest(action: string, input: object = {}, shortVideoId?: number) {
@@ -119,18 +123,25 @@ async function video3dRequest(action: string, input: object = {}, shortVideoId?:
   if (shortVideoId !== undefined && !autopilotByVideo.has(shortVideoId)) {
     rememberAutopilot(shortVideoId, await apiRequest('video-html-3d', { body: { action: 'status', input: '{}', short_video_id: shortVideoId } }));
   }
-  const autopilot = shortVideoId !== undefined && autopilotByVideo.get(shortVideoId) === true;
+  const mode: AutopilotMode = (shortVideoId !== undefined && autopilotByVideo.get(shortVideoId)) || 'review';
+  const autopilot = mode === 'autopilot';
   const boundary = ['beat_list','beat_map','translations','visual_prompt'].includes(action)
     || (action === 'scene_assets' && ['manifest','save_environment','character_design'].includes(String((input as Record<string, unknown>).operation)));
   const result = typeof raw === 'object' && raw !== null ? { ...raw,
-    interaction_policy: autopilot
+    interaction_policy: mode === 'checkpoint'
+      ? { checkpoint: true, stop_after_each_stage: false, one_beat_at_a_time: true,
+          stops: ['after policy_check: ask_user (pass: "Làm beat 1" | "Autopilot đến hết"; fail: "Làm lại tiêu đề + kịch bản" | "Giữ nguyên, chạy tiếp")',
+            'after each saved beat: ask_user ("Làm beat N+1" | "Autopilot đến hết")', 'MOTION NEEDED (one Mixamo list)'],
+          natural_sfx: 'natural_sfx_auto (library + Freesound)', code_sfx: 'automatic_mp3', visual_review: 'required_every_beat',
+          next_beat: 'continue_beat with user_confirmation = the user\'s verbatim answer', switch_to_autopilot: 'action autopilot enable, user_confirmation = verbatim answer' }
+      : autopilot
       ? { autopilot: true, stop_after_each_stage: false, one_beat_at_a_time: true,
           natural_sfx: 'natural_sfx_auto (library + Freesound)', code_sfx: 'automatic_mp3', visual_review: 'required_every_beat',
           next_beat: 'continue_beat without user_confirmation (stored autopilot request)', final_stage: 'scripts/beat-html/autopilot.php finish' }
       : { stop_after_each_stage: true, one_beat_at_a_time: true,
           natural_sfx: 'suggestions_only_user_selects', code_sfx: 'automatic_mp3', visual_review: 'required_every_beat',
           next_beat_requires_explicit_user_confirmation: true },
-    ...(boundary && !autopilot && 'success' in raw && raw.success === true ? {stop_required:true,next_action:'await_user_review'} : {}),
+    ...(boundary && mode === 'review' && 'success' in raw && raw.success === true ? {stop_required:true,next_action:'await_user_review'} : {}),
   } : raw;
   return {
     isError: typeof result === 'object' && result !== null && 'success' in result && result.success === false,
@@ -153,6 +164,14 @@ server.tool(
     tts: z.enum(['gemini', 'saydi']),
     render_engine: z.enum(['blender', 'threejs']).optional().describe('Mặc định threejs (HTML beat). blender = MakeHuman + asset CC0 + Cycles, chỉ khi user chọn.'),
     video_format: z.enum(['story', 'showcase', 'explainer', 'watch_talk']).optional().describe('watch_talk (29/11/2026) = Xem & bàn luận: 2–3 nhân vật xem một nội dung có thật (trend, review, tin công nghệ…) trên tivi / biển quảng cáo / máy chiếu / điện thoại (THREE.SVMedia; ảnh/clip nạp bằng scripts/beat-html/media-library.mjs kèm nguồn + giấy phép + ghi công), bấm dừng rồi tranh luận; narrative_style dialogue-heavy (mặc định) hoặc dialogue, character_style như story, atlas none, topic_group "Trend & review"; docs/short-video/watch-talk-format.md. Mặc định story (kể chuyện nhiều beat). showcase = bảng xếp hạng / so sánh: MỘT beat dài, camera tour lia qua các vùng (bục, nền toà nhà, cờ/logo, nhãn trong cảnh), thường không voice (voice_mode mặc định none), atlas bị ép none, thời lượng beat = thời lượng brief. Hỏi user khi chốt brief nếu video là top N / so sánh / linh thú / món ăn các nước. explainer = giải thích đồ vật / cơ chế ("Vì sao bình gas phát nổ?"): toàn lời kể (narrative_style ép narration), đồ vật là chủ thể (studio sạch, vỏ trong suốt, hạt khí, mức lỏng, nhãn viên thuốc), nhân vật chỉ khi có hành động (character_style default), atlas ép none; bỏ trống thì aspect 9:16, duration_sec 120 (không có HUD trên đầu; persistent_hud mặc định tắt cho mọi video); review kịch bản = người nghe lạnh + kiểm chứng kiến thức. Chọn khi user muốn video giải thích một đồ vật/cơ chế đời thường.'),
+    script_options: z.object({
+      narrative_style: z.enum(['narration', 'mixed', 'dialogue-heavy', 'dialogue']).optional(),
+      dialogue_emotion: z.enum(['low', 'medium', 'high']).optional(),
+      explainer_arc: z.enum(['build_up', 'anatomy']).optional(),
+      explainer_origin: z.enum(['object', 'history']).optional(),
+      clarity: z.string().optional().describe('Độ dễ hiểu (chọn một): plain = Nghe một lần là hiểu | age12 = Người 12 tuổi cũng hiểu. Bỏ trống = mặc định theo dạng video.'),
+      traits: z.array(z.string()).optional().describe('Đặc tính kịch bản (chọn nhiều): id trong prompts/workflow/video-html/script-options.json (open_loop, everyday_metaphor, tangible_numbers, chunk_breather, viewer_objection, myth_busting, practical_action, contrast_pair, show_with_action — mỗi id có danh sách dạng video áp dụng). Bỏ trống hoặc [] = mặc định theo dạng video (không chọn gì thì dùng mặc định).'),
+    }).optional().describe('MỌI option kịch bản ở MỘT chỗ (29/11/2026): kiểu lời, biểu cảm thoại, khung + nguồn explainer, độ dễ hiểu, đặc tính. Bỏ trống mục nào = mặc định theo dạng video (sổ script-options.json; MỌI dạng bật open_loop = vòng lặp mở "…và cách số 5 sẽ làm bạn ngạc nhiên"; story: plain, story nhóm kiến thức: age12 + ẩn dụ + số liệu, explainer: age12 + ẩn dụ + số liệu + chia nhỏ + nói hộ thắc mắc, watch_talk: age12 + ẩn dụ + số liệu + nói hộ thắc mắc, showcase: plain + số liệu). Các tham số cũ narrative_style / dialogue_emotion / explainer_arc / explainer_origin vẫn nhận nhưng nên truyền trong đây; khác nhau thì bị từ chối.'),
     explainer_arc: z.enum(['build_up', 'anatomy']).optional().describe('Khung kịch bản của video_format explainer (27/11/2026). Bỏ trống = build_up (Dựng dần, MẶC ĐỊNH, không hỏi user): mở bằng "nếu bạn [bản thô nhất] thì bạn đã có X", rồi lặp vòng "nhưng [sự cố] → vì vậy bạn [thêm một bộ phận] → đó chính là [tên]", một mô hình lớn dần qua các beat, chữ pop 1–3 từ ở phía trên khung. anatomy = Giải phẫu đồ vật có sẵn (hook câu hỏi → cơ chế từng lớp → hiểu lầm → việc cần làm), chỉ khi user tự chọn.'),
     explainer_look: z.enum(['toon', 'real']).optional().describe('Look của video_format explainer. Bỏ trống = theo khung: build_up → toon (hoạt hình phẳng có viền, EK.toonify + THREE.SVInk), anatomy → real (PBR chân thực). Chỉ truyền khi user tự nêu.'),
     explainer_origin: z.enum(['object', 'history']).optional().describe('Nguồn dựng dần (chỉ khi explainer_arc = build_up; 27/11/2026, user quyết định sau video 156). HỎI khi chốt brief explainer dựng dần: object = chỉ dựng dần đồ vật (bản thô nhất chạy được → thêm từng bộ phận; mặc định khi bỏ trống) | history = đi từ cách làm nguyên thuỷ của con người (cái hố, đống lửa…) qua các mốc lịch sử có nguồn tới đồ vật hiện đại, mỗi vòng một mốc, thẻ năm, công trường đổi thời đại.'),
@@ -165,7 +184,7 @@ server.tool(
     persistent_hud: z.boolean().optional().describe('Mặc định TẮT cho mọi video (26/11/2026): chỉ truyền true khi user tự yêu cầu. Bật chữ xuyên suốt video (HUD: bộ đếm, nhãn trạng thái/chương, mốc thời gian ở mép trên). Lập nội dung bằng step action hud ở công đoạn visual.'),
     atlas_density: z.enum(['none', 'medium', 'high', 'all']).optional().describe('Tần suất beat dùng 3D Style Atlas (engine threejs). Bỏ trống = mặc định theo nhóm chủ đề (Business high, History none, What-if medium). none = Không có; medium = Vừa (chỉ vài khoảnh khắc giải thích); high = Nhiều (xen kẽ cảnh kể chuyện và cảnh atlas); all = Toàn bộ (mọi beat là atlas). Hỏi user khi chốt brief nếu muốn khác mặc định.'),
     atlas_style: z.enum(['painted', 'ink-toon', 'spotlight-stage', 'paper-pop-up', 'led-wall', 'soft-clay', 'inflated', 'tiny-diorama', 'low-poly', 'voxel']).optional().describe('Khoá MỘT style atlas cho mọi beat của video (engine threejs, video_format story). Bỏ trống = style chọn theo từng beat. Khi khoá, tần suất là all (không truyền atlas_density khác all), mọi visual ghi `STYLE: <id>`, nhân vật dựng lại theo style và dùng chung khối mã `// SV-CAST BEGIN … END` giữa các beat. Đưa ra cho user chọn khi chốt brief; không chọn thì bỏ trống (theo từng beat).'),
-    autopilot: z.boolean().optional().describe('Chạy tự động từ brief đến upload, không dừng chờ duyệt (mọi gate kỹ thuật vẫn chạy: QC, va chạm, visual review, SFX, BGM, flicker). MẶC ĐỊNH BẬT từ 22/11/2026 (user đã cho phép sẵn, không hỏi khi chốt brief). Truyền false chỉ khi user nói muốn duyệt từng bước.'),
+    autopilot: z.boolean().optional().describe('Bỏ trống (MẶC ĐỊNH từ 29/11/2026) = chế độ điểm dừng: chạy không chờ tới hết kiểm tra chính sách YouTube rồi dừng hỏi "Làm beat 1" / "Autopilot đến hết", sau mỗi beat hỏi "Làm beat tiếp" / "Autopilot đến hết". true = user tự nói chạy tự động đến hết ngay từ đầu (trích autopilot_confirmation). false = user muốn duyệt từng công đoạn. Mọi gate kỹ thuật vẫn chạy.'),
     short_variant: z.boolean().optional().describe('Biến thể Short 9:16 (YouTube Shorts) của video dài: chỉ video story 16:9, thời lượng ≥ 90 s. Bỏ trống = tắt. Hỏi user khi chốt brief (Bật/Tắt). Bật thì sau khi video dài upload xong (autopilot.php finish trả short_variant.next) Agent chọn beat giữ/bỏ (không đổi lời), reviewer độc lập chấm một lần, rồi make-short.mjs ghép short.mp4 9:16 và ghi CMS. Docs: docs/short-video/short-variant.md.'),
     autopilot_confirmation: z.string().trim().min(1).max(4000).optional().describe('Bỏ trống: CMS ghi chỉ dẫn mặc định của workflow. Nếu user tự nói yêu cầu chạy tự động thì trích NGUYÊN VĂN. Dùng thay cho xác nhận từng beat của continue_beat.'),
     character_style: z.enum(['default', 'stick-head', 'ink-toon', 'soft-clay', 'inflated', 'tiny-diorama', 'low-poly', 'voxel', 'paper-pop-up', 'spotlight-stage', 'block-avatar', 'brick-toy']).optional().describe('Style nhân vật: CHỈ nhân vật dựng theo một style atlas (runtime THREE.SVCast, hình viên thuốc đơn giản), bối cảnh vẫn theo từng beat như bình thường (engine threejs, video_format story). Bỏ trống = `default` (nhân vật bình thường, Character Designer; mặc định từ 22/11/2026, không hỏi user) cho video story Three.js không khoá style (video trước đó: stick-head từ 17/11 22:00, ink-toon 16/11–17/11); `default` = nhân vật bình thường (Character Designer); `stick-head` (Đầu tròn) = giữ nguyên nhân vật Character Designer, chỉ đổi đầu thành quả cầu màu da với mặt vẽ (THREE.SVStickHead, CMS tự gắn khi compose), cảm xúc phóng đại qua update(t,{emotion,...}); `block-avatar` (Người khối) = người khối đồ chơi qua THREE.SVCast: thân hộp, tay chân khối khớp vai/hông, đầu hộp bo góc mặt vẽ phẳng to, tóc/mũ khối, giữ màu và trang phục thiết kế (C.fromDesign). Không truyền style khác default cùng atlas_style (khoá style cả video đã gồm nhân vật). Khi chọn: visual beat 1 có `CAST SHEET:`, mỗi visual có dòng `CAST:`, HTML beat mặc định dựng nhân vật bằng `THREE.SVCast.create(<id>, {renderer})` trong khối `// SV-CAST BEGIN … END`; video shared không gán asset nhân vật. ink-toon: mọi đối tượng của bối cảnh cũng có viền mực 6,5 px — mọi HTML beat mặc định gọi `C.inkWorld(scene)` mỗi frame trước `C.frame(...)` (gate lưu kiểm). Không hỏi khi chốt brief; user nêu style khác thì truyền.'),
@@ -182,7 +201,7 @@ server.tool(
 
 server.tool(
   'short_video_3d_step',
-  'Làm từng công đoạn. Mặc định dừng cho user kiểm tra sau mỗi công đoạn; ở giai đoạn HTML mỗi lượt một beat: TTS/Whisper, visual, sound plan (natural + MP3 code), HTML, QC, visual review (chụp frame, đối chiếu VISUAL) và lưu rồi STOP; natural SFX là gợi ý để user chọn; chỉ continue_beat sau khi user nói rõ sang beat tiếp (trích nguyên văn). Khi status.autopilot.enabled (user đã yêu cầu chạy đến hết): không dừng, natural_sfx_auto, continue_beat không cần trích, cuối cùng scripts/beat-html/autopilot.php finish (render → flicker → upload). Visual review bắt buộc ở cả hai chế độ.',
+  'Làm từng công đoạn. MẶC ĐỊNH (29/11/2026, status.autopilot.mode = checkpoint): chạy không chờ, chỉ DỪNG ở kết quả policy_check và sau mỗi beat đã lưu để hỏi user đúng ask_user trả về (2 lựa chọn: làm beat tiếp / Autopilot đến hết; policy fail: làm lại tiêu đề + kịch bản / giữ nguyên); chọn autopilot = action autopilot enable kèm nguyên văn câu trả lời. Chế độ review (mode review): dừng cho user kiểm tra sau mỗi công đoạn; ở giai đoạn HTML mỗi lượt một beat: TTS/Whisper, visual, sound plan (natural + MP3 code), HTML, QC, visual review (chụp frame, đối chiếu VISUAL) và lưu rồi STOP; natural SFX là gợi ý để user chọn; chỉ continue_beat sau khi user nói rõ sang beat tiếp (trích nguyên văn). Khi status.autopilot.enabled (user đã yêu cầu chạy đến hết): không dừng, natural_sfx_auto, continue_beat không cần trích, cuối cùng scripts/beat-html/autopilot.php finish (render → flicker → upload). Visual review bắt buộc ở cả hai chế độ.',
   {
     short_video_id: video3dId,
     step: z.discriminatedUnion('action', [
@@ -197,12 +216,30 @@ server.tool(
       }),
       z.object({ action: z.literal('narration') }),
       z.object({
+        action: z.literal('script_options'),
+        operation: z.enum(['get', 'save']),
+        clarity: z.string().optional().describe('save: plain | age12 | "" (về mặc định)'),
+        traits: z.array(z.string()).optional().describe('save: danh sách đặc tính đầy đủ sau khi đổi ([] = về mặc định của dạng video)'),
+      }).describe('Option kịch bản ở MỘT chỗ (29/11/2026): get = kiểu lời, biểu cảm, khung explainer, độ dễ hiểu, đặc tính đang áp dụng + mặc định + danh sách dùng được cho dạng video; save = đổi độ dễ hiểu / đặc tính (đã có kịch bản thì phải viết lại theo script_prompt và review lại).'),
+      z.object({ action: z.literal('script_prompt') })
+        .describe('PROMPT KỊCH BẢN DUY NHẤT của video (29/11/2026): prompt gốc của nhóm chủ đề / dạng video + khối dạng video + kiểu lời + biểu cảm + độ dễ hiểu + đặc tính, đã ghép sẵn. Viết kịch bản CHỈ từ prompt này; không đọc lẻ các file prompt.'),
+      z.object({
         action: z.literal('script_review'),
         operation: z.enum(['get', 'check', 'store']),
         script: z.string().max(60000).optional().describe('Kịch bản ứng viên (thẻ <voice>); bỏ trống = kịch bản đang lưu. store luôn dùng bản đang lưu và đòi lời nói trùng bản đã review.'),
         review: z.record(z.unknown()).optional().describe('sv_script_review_v1: review_skeleton của get + reviewers[] = JSON nguyên văn của 2 reviewer độc lập (nguoi-nghe-lanh, bien-tap-truyen) + round 1–3 + history.'),
         user_override: z.string().trim().min(1).max(4000).optional().describe('Chỉ khi hết 3 vòng chưa pass: trích NGUYÊN VĂN tin nhắn user chấp nhận kịch bản; không tự viết.'),
       }).describe('Vòng chất lượng kịch bản story (video tạo từ 19/11/2026 23:00): get = đo bằng code (độ dài, câu mở, CTA, câu dài, mốc giờ, gate kiểu lời) + 2 prompt reviewer đã điền kịch bản; chạy mỗi prompt trong agent MỚI độc lập, check, sửa theo blocking (giữ keep), tối đa 3 vòng; store gắn review đạt vào lời nói của kịch bản đang lưu. beat_audio/narration từ chối script_review_required khi chưa có. Docs: docs/short-video/script-review.md.'),
+      z.object({
+        action: z.literal('policy_check'),
+        operation: z.enum(['get', 'check', 'store']),
+        stage: z.enum(['script', 'publish']).optional().describe('script (mặc định) = kịch bản đang lưu + tiêu đề video, mở khoá beat_audio/narration; publish = tiêu đề + mô tả YouTube cuối cùng trước khi đăng, chỉ ghi lại.'),
+        script: z.string().max(60000).optional().describe('Kịch bản ứng viên; bỏ trống = kịch bản đang lưu. store đòi lời nói trùng bản đang lưu.'),
+        title: z.string().max(300).optional().describe('Bỏ trống = tiêu đề đang lưu của video (stage script store đòi trùng tiêu đề đang lưu).'),
+        description: z.string().max(10000).optional().describe('stage publish: mô tả YouTube cuối cùng.'),
+        review: z.record(z.unknown()).optional().describe('sv_policy_check_v1: review_skeleton của get + reviewer = JSON nguyên văn của reviewer chinh-sach-youtube + round 1–2 + history.'),
+        user_override: z.string().trim().min(1).max(4000).optional().describe('Chỉ khi hết 2 vòng chưa pass: trích NGUYÊN VĂN tin nhắn user chấp nhận rủi ro; không tự viết.'),
+      }).describe('Kiểm tra chính sách YouTube (29/11/2026, video tạo từ 30/11/2026): sau khi script_review đạt, get = prompt reviewer đã ghép bộ luật YouTube (diễn giải từ Help Center, có mã luật + ngày đọc) + kịch bản + tiêu đề; chạy trong MỘT agent MỚI độc lập, check (mã luật có thật, trích dẫn có thật, verdict khớp), sửa mọi issue block, tối đa 2 vòng; store gắn kết quả vào lời nói + tiêu đề. beat_audio/narration từ chối policy_check_required khi chưa có. Kết quả còn trả made_for_kids, ai_disclosure, ad_suitability cho bước đăng. Docs: docs/short-video/youtube-policy-check.md.'),
       z.object({
         action: z.literal('hud'),
         operation: z.enum(['get', 'save']),
@@ -274,7 +311,7 @@ server.tool(
         revision: z.string().regex(/^[a-f0-9]{64}$/),
         html: z.string().min(1).max(524288),
         visual_review: z.record(z.unknown()).describe('Bắt buộc: file review đã điền của ĐÚNG HTML này (scripts/beat-html/visual-review.php --template → beat-live shot … --sheet → xem từng frame, điền status pass|fail + seen mô tả hình thật → --check). Thiếu, sai hash hoặc còn fail → visual_review_required kèm expected_checks.'),
-      }).describe('Chạy QC bắt buộc + kiểm visual review rồi lưu HTML khi đạt; trả qc/repair_prompt nếu chưa đạt. Sau success + hash readback: không autopilot thì STOP cho user review; autopilot thì continue_beat. Natural pending: user chọn trong CMS, hoặc natural_sfx_auto khi autopilot.'),
+      }).describe('Chạy QC bắt buộc + kiểm visual review rồi lưu HTML khi đạt; trả qc/repair_prompt nếu chưa đạt. Sau success + hash readback: autopilot thì continue_beat; checkpoint/review thì STOP và hỏi user ask_user (Làm beat tiếp / Autopilot đến hết). Natural pending: user chọn trong CMS, hoặc natural_sfx_auto khi autopilot.'),
       z.object({
         action: z.literal('blender_asset'),
         operation: z.enum(['list', 'save']),
@@ -305,7 +342,7 @@ server.tool(
       }).describe('AI đề xuất phối hợp natural recordings và code accents cho beat này. CMS tự render code thành MP3; natural giữ là gợi ý để user tự tìm và bấm chọn. Không mở Pixabay/tải thay user, không bỏ một nhóm vì tiện. Giữ natural pending trong HTML review; cảnh không cần SFX có thể events rỗng với lý do rõ.'),
       z.object({ action: z.literal('natural_sfx'), beat_id: z.string().min(1), event_id: z.string().optional() }).describe('Read natural-sound suggestions/search URLs only. Does not open any browser or download audio. The user clicks the CMS cue to find/listen/select natural recordings. Keep pending suggestions in HTML, combine natural recordings with meaningful code accents; never drop either group merely for convenience.'),
       z.object({action:z.literal('continue_beat'),beat_id:z.string().regex(/^beat_[1-9][0-9]*$/),reviewed_beat_id:z.string().regex(/^beat_[1-9][0-9]*$/),reviewed_html_sha256:z.string().regex(/^[a-f0-9]{64}$/),user_confirmation:z.string().trim().min(1).max(4000).optional()}).describe('Without autopilot: ONLY after an explicit user message approving review and requesting the next beat; quote that actual message verbatim, never invent/assume approval. With autopilot on (status.autopilot.enabled) omit user_confirmation: the stored autopilot request is used. Either way the reviewed beat needs a passing visual review bound to its saved HTML (visual_review_required otherwise). Binds to the saved HTML hash and unlocks one beat.'),
-      z.object({ action: z.literal('autopilot'), operation: z.enum(['get', 'enable', 'disable']), user_confirmation: z.string().trim().min(1).max(4000).optional() }).describe('Bật/tắt chạy tự động cho video đã có. enable cần user_confirmation = NGUYÊN VĂN tin nhắn user yêu cầu chạy đến hết không dừng; không tự bật.'),
+      z.object({ action: z.literal('autopilot'), operation: z.enum(['get', 'enable', 'checkpoint', 'disable']), user_confirmation: z.string().trim().min(1).max(4000).optional() }).describe('Đổi chế độ chạy của video. enable = autopilot đến hết, cần user_confirmation = NGUYÊN VĂN câu user chọn (vd. nút "Autopilot đến hết" ở điểm dừng); không tự bật. checkpoint = chạy không chờ nhưng dừng hỏi sau kiểm tra chính sách và sau mỗi beat. disable = duyệt từng công đoạn.'),
       z.object({ action: z.literal('short_variant'), operation: z.enum(['get', 'enable', 'disable']) }).describe('Biến thể Short 9:16 của video dài (story 16:9 ≥ 90 s): get = trạng thái (off | pending | done | file_missing, output, next); enable/disable cho video đã có. Làm sau khi video dài upload: short-variant.php context → cut-list → review-prompt (agent độc lập) → make-short.mjs prepare/render (tự ghi CMS).'),
       z.object({ action: z.literal('natural_sfx_auto'), beat_id: z.string().min(1), event_ids: z.array(z.string()).max(24).optional(), allow_freesound: z.boolean().optional(), user_confirmation: z.string().trim().min(1).max(4000).optional() }).describe('Tự gắn bản thu thật cho các cue natural đang chờ của beat: thư viện storage/sfx-library (bản thu có giấy phép) rồi Freesound CC0/CC BY (FREESOUND_API_KEY), cắt onset/đoạn đủ dài, khoá timeline + đọc lại. Chỉ khi autopilot bật hoặc kèm user_confirmation trích nguyên văn yêu cầu của user. unmatched → đổi query cue trong save_sound_plan. Kiểm peak_after_cue_sec với khoảnh khắc trên hình.'),
       z.object({ action: z.literal('sfx_library'), operation: z.enum(['search', 'freesound']), query: z.string().min(1).max(200), category: z.enum(['foley', 'emotion', 'ambience']).optional(), need_sec: z.number().positive().optional() }).describe('Chỉ đọc: tìm trong thư viện SFX (điểm, giấy phép, onset/peak) hoặc thử Freesound.'),
