@@ -95,7 +95,7 @@ function formatJson(data: unknown): string {
 
 const server = new McpServer({
   name: 'biong-short-video',
-  version: '2.37.0',
+  version: '2.39.0',
 });
 
 const video3dId = z.number().int().positive();
@@ -130,7 +130,9 @@ async function video3dRequest(action: string, input: object = {}, shortVideoId?:
   const result = typeof raw === 'object' && raw !== null ? { ...raw,
     interaction_policy: mode === 'checkpoint'
       ? { checkpoint: true, stop_after_each_stage: false, one_beat_at_a_time: true,
-          stops: ['after policy_check: ask_user (pass: "Làm beat 1" | "Autopilot đến hết"; fail: "Làm lại tiêu đề + kịch bản" | "Giữ nguyên, chạy tiếp")',
+          stops: ['after policy_check: ask_user (pass: "Làm bước Chia beat + giọng" | "Dừng ở đây"; fail: "Làm lại tiêu đề + kịch bản" | "Giữ nguyên, chạy tiếp")',
+            'preparation stages ONE AT A TIME (01/12/2026): beats → objects → characters → environments → match_cut → visuals; after each, resume save {stage} returns ask_user "Làm bước <next>" | "Dừng ở đây"; never chain stages in one turn',
+            'after visuals: ask_user ("Làm beat 1" | "Autopilot đến hết") — the first autopilot choice',
             'after each saved beat: ask_user ("Làm beat N+1" | "Autopilot đến hết")', 'MOTION NEEDED (one Mixamo list)'],
           natural_sfx: 'natural_sfx_auto (library + Freesound)', code_sfx: 'automatic_mp3', visual_review: 'required_every_beat',
           next_beat: 'continue_beat with user_confirmation = the user\'s verbatim answer', switch_to_autopilot: 'action autopilot enable, user_confirmation = verbatim answer' }
@@ -184,7 +186,7 @@ server.tool(
     persistent_hud: z.boolean().optional().describe('Mặc định TẮT cho mọi video (26/11/2026): chỉ truyền true khi user tự yêu cầu. Bật chữ xuyên suốt video (HUD: bộ đếm, nhãn trạng thái/chương, mốc thời gian ở mép trên). Lập nội dung bằng step action hud ở công đoạn visual.'),
     atlas_density: z.enum(['none', 'medium', 'high', 'all']).optional().describe('Tần suất beat dùng 3D Style Atlas (engine threejs). Bỏ trống = mặc định theo nhóm chủ đề (Business high, History none, What-if medium). none = Không có; medium = Vừa (chỉ vài khoảnh khắc giải thích); high = Nhiều (xen kẽ cảnh kể chuyện và cảnh atlas); all = Toàn bộ (mọi beat là atlas). Hỏi user khi chốt brief nếu muốn khác mặc định.'),
     atlas_style: z.enum(['painted', 'ink-toon', 'spotlight-stage', 'paper-pop-up', 'led-wall', 'soft-clay', 'inflated', 'tiny-diorama', 'low-poly', 'voxel']).optional().describe('Khoá MỘT style atlas cho mọi beat của video (engine threejs, video_format story). Bỏ trống = style chọn theo từng beat. Khi khoá, tần suất là all (không truyền atlas_density khác all), mọi visual ghi `STYLE: <id>`, nhân vật dựng lại theo style và dùng chung khối mã `// SV-CAST BEGIN … END` giữa các beat. Đưa ra cho user chọn khi chốt brief; không chọn thì bỏ trống (theo từng beat).'),
-    autopilot: z.boolean().optional().describe('Bỏ trống (MẶC ĐỊNH từ 29/11/2026) = chế độ điểm dừng: chạy không chờ tới hết kiểm tra chính sách YouTube rồi dừng hỏi "Làm beat 1" / "Autopilot đến hết", sau mỗi beat hỏi "Làm beat tiếp" / "Autopilot đến hết". true = user tự nói chạy tự động đến hết ngay từ đầu (trích autopilot_confirmation). false = user muốn duyệt từng công đoạn. Mọi gate kỹ thuật vẫn chạy.'),
+    autopilot: z.boolean().optional().describe('Bỏ trống (MẶC ĐỊNH từ 29/11/2026) = chế độ điểm dừng: chạy không chờ tới hết kiểm tra chính sách YouTube rồi dừng hỏi bước kế; các bước chuẩn bị (chia beat + giọng → đồ vật → nhân vật → bối cảnh → match-cut → visual) đi tuần tự, dừng hỏi sau mỗi bước (01/12/2026); xong visual mới hỏi "Làm beat 1" / "Autopilot đến hết", sau mỗi beat hỏi "Làm beat tiếp" / "Autopilot đến hết". true = user tự nói chạy tự động đến hết ngay từ đầu (trích autopilot_confirmation). false = user muốn duyệt từng công đoạn. Mọi gate kỹ thuật vẫn chạy.'),
     short_variant: z.boolean().optional().describe('Biến thể Short 9:16 (YouTube Shorts) của video dài: chỉ video story 16:9, thời lượng ≥ 90 s. Bỏ trống = tắt. Hỏi user khi chốt brief (Bật/Tắt). Bật thì sau khi video dài upload xong (autopilot.php finish trả short_variant.next) Agent chọn beat giữ/bỏ (không đổi lời), reviewer độc lập chấm một lần, rồi make-short.mjs ghép short.mp4 9:16 và ghi CMS. Docs: docs/short-video/short-variant.md.'),
     autopilot_confirmation: z.string().trim().min(1).max(4000).optional().describe('Bỏ trống: CMS ghi chỉ dẫn mặc định của workflow. Nếu user tự nói yêu cầu chạy tự động thì trích NGUYÊN VĂN. Dùng thay cho xác nhận từng beat của continue_beat.'),
     plan: z.object({
@@ -207,7 +209,7 @@ server.tool(
 
 server.tool(
   'short_video_3d_step',
-  'Làm từng công đoạn. MẶC ĐỊNH (29/11/2026, status.autopilot.mode = checkpoint): chạy không chờ, chỉ DỪNG ở kết quả policy_check và sau mỗi beat đã lưu để hỏi user đúng ask_user trả về (2 lựa chọn: làm beat tiếp / Autopilot đến hết; policy fail: làm lại tiêu đề + kịch bản / giữ nguyên); chọn autopilot = action autopilot enable kèm nguyên văn câu trả lời. Chế độ review (mode review): dừng cho user kiểm tra sau mỗi công đoạn; ở giai đoạn HTML mỗi lượt một beat: TTS/Whisper, visual, sound plan (natural + MP3 code), HTML, QC, visual review (chụp frame, đối chiếu VISUAL) và lưu rồi STOP; natural SFX là gợi ý để user chọn; chỉ continue_beat sau khi user nói rõ sang beat tiếp (trích nguyên văn). Khi status.autopilot.enabled (user đã yêu cầu chạy đến hết): không dừng, natural_sfx_auto, continue_beat không cần trích, cuối cùng scripts/beat-html/autopilot.php finish (render → flicker → upload). Visual review bắt buộc ở cả hai chế độ.',
+  'Làm từng công đoạn. MẶC ĐỊNH (29/11/2026, status.autopilot.mode = checkpoint): chạy không chờ trong một bước, DỪNG ở kết quả policy_check, sau MỖI bước chuẩn bị (tuần tự: chia beat + giọng → đồ vật → nhân vật → bối cảnh → match-cut → visual; resume save trả ask_user "Làm bước <kế>" / "Dừng ở đây"; 01/12/2026) và sau mỗi beat đã lưu để hỏi user đúng ask_user trả về (Autopilot chỉ có từ beat 1: "Làm beat 1" / "Autopilot đến hết"; policy fail: làm lại tiêu đề + kịch bản / giữ nguyên); chọn autopilot = action autopilot enable kèm nguyên văn câu trả lời. Chế độ review (mode review): dừng cho user kiểm tra sau mỗi công đoạn; ở giai đoạn HTML mỗi lượt một beat: TTS/Whisper, visual, sound plan (natural + MP3 code), HTML, QC, visual review (chụp frame, đối chiếu VISUAL) và lưu rồi STOP; natural SFX là gợi ý để user chọn; chỉ continue_beat sau khi user nói rõ sang beat tiếp (trích nguyên văn). Khi status.autopilot.enabled (user đã yêu cầu chạy đến hết): không dừng, natural_sfx_auto, continue_beat không cần trích, cuối cùng scripts/beat-html/autopilot.php finish (render → flicker → upload). Visual review bắt buộc ở cả hai chế độ.',
   {
     short_video_id: video3dId,
     step: z.discriminatedUnion('action', [
@@ -306,13 +308,14 @@ server.tool(
       }),
       z.object({
         action: z.literal('scene_assets'),
-        operation: z.enum(['get', 'manifest', 'environment_prompt', 'save_environment', 'material_catalog', 'material_search', 'resolve_materials', 'design_catalog', 'character_design', 'preview']).describe('Shared environments: material_catalog lists valid ambientCG categories; material_search ranks within category. Declare material.name + userData.svMaterial in factory. save_environment automatically resolves/downloads/applies PBR once after generation. resolve_materials upgrades an existing annotated environment using both current hashes. Never search/download in beat HTML.'),
+        operation: z.enum(['get', 'manifest', 'environment_prompt', 'save_environment', 'object_prompt', 'save_object', 'material_catalog', 'material_search', 'resolve_materials', 'design_catalog', 'character_design', 'preview']).describe('Detailed OBJECT (01/12/2026, docs/short-video/object-assets.md): manifest asset kind "object" (the subject of the video, NOT in an environment, NOT from the image library; explainer requires ≥ 1, other formats write object_plan = reason when none; spec needs TECH SOURCES: / REFERENCE: / PARTS:), beats map it with object_ids. object_prompt → build HTML (parts, meta.inner, states, explode, section via update(t,state), real dims, sources) → scripts/beat-html/object-asset.php check / stage + beat-live sheet / review-template → ONE independent reviewer → save_object with review (bound to the HTML sha256). Library reuse: object-asset.php library-find / library-use / library-add. Shared environments: material_catalog lists valid ambientCG categories; material_search ranks within category. Declare material.name + userData.svMaterial in factory. save_environment automatically resolves/downloads/applies PBR once after generation. resolve_materials upgrades an existing annotated environment using both current hashes. Never search/download in beat HTML.'),
         text: z.string().optional(),
         expected_revision: z.string().optional(),
         asset_id: z.string().optional(),
         category: z.string().optional(),
         keywords: z.array(z.string()).max(8).optional(),
         cast_id: z.string().optional(),
+        review: z.record(z.unknown()).optional().describe('save_object: sv_object_review_v1 (object-asset.php review-template + the independent reviewer checks; one feedback round: candidate_sha256 = saved HTML, applied for every fail).'),
         expected_module_hash: z.string().optional(),
         expected_spec_hash: z.string().optional(),
         design: z.object({

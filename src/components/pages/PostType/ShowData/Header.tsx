@@ -8,7 +8,8 @@ import Typography from 'components/atoms/Typography'
 import { addClasses } from 'helpers/dom'
 import { __ } from 'helpers/i18n'
 import React from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { isVideoPlanDrawerOpen, setVideoPlanDrawerOpen } from 'plugins/Vn4ELearning/AddOn/CreateData/Tabs/AppMobile/Marketing/VideoPlan/videoPlanUrl'
 import { ShowPostTypeData } from '.'
 
 export { globalActionsRequestSourceMain } from './globalActionsRequestSource'
@@ -28,7 +29,10 @@ const Header = ({ data, className, ...rest }: { [key: string]: ANY, data: false 
 
     const navigate = useNavigate();
 
-    const [openVideoPlan, setOpenVideoPlan] = React.useState(false);
+    // Calendar drawer open state lives in the URL (?video_plan=1) so a refresh keeps it open.
+    const [searchParams, setSearchParams] = useSearchParams();
+    const openVideoPlan = data !== false && data.type === 'spacedev_app_short_video' && isVideoPlanDrawerOpen(searchParams);
+    const setOpenVideoPlan = (open: boolean) => setSearchParams(setVideoPlanDrawerOpen(searchParams, open), open ? undefined : { replace: true });
 
     if (data !== false) {
         return (

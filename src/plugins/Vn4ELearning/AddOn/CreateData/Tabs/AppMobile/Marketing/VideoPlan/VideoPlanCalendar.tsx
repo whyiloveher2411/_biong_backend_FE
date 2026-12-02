@@ -38,6 +38,13 @@ import LiveTvOutlinedIcon from '@mui/icons-material/LiveTvOutlined';
 import LeaderboardOutlinedIcon from '@mui/icons-material/LeaderboardOutlined';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import ShortVideoAgentAudioDrawer from 'components/atoms/PostType/ShortVideoAgentAudioDrawer';
+import { useSearchParams } from 'react-router-dom';
+import {
+    clearShortVideoAgentSearchParams,
+    openShortVideoAgentInSearchParams,
+    parseShortVideoAgentIdFromSearch,
+    parseShortVideoAgentTabFromSearch,
+} from 'helpers/shortVideoAgentVideoDrawerUrl';
 import {
     FORMAT_NAMES,
     HEALTH,
@@ -551,19 +558,24 @@ function Batches({ batches }: { batches: PlanBatch[] }) {
     );
 }
 
-/** Path of the full-page calendar (plugins/Vn4ELearning/VideoPlan, route /plugin/:plugin/:tab). */
-export const VIDEO_PLAN_PAGE_PATH = '/plugin/vn4-e-learning/video-plan';
+export { VIDEO_PLAN_PAGE_PATH } from './videoPlanUrl';
 
 type Props = {
     /** false = do not load (drawer closed). */
     active?: boolean;
+    /**
+     * Who renders the agent video opened from the calendar (its id is always in the URL: short_video_agent_id, so a refresh
+     * keeps it open). 'own' (full page): this component. 'host' (drawer on the short video list): the list already opens the
+     * agent video of that URL param (ActionOnPost / ShortVideoAgentVideoDrawerUrlFallback), so we only write the URL.
+     */
+    agentDrawer?: 'own' | 'host';
 };
 
 /**
  * The publish calendar of planned videos — ONE component shared by the drawer (button "Lịch video" on the short video list)
  * and the full page (Tools → "Lịch video (trang riêng)"). docs/short-video/video-plan-schedule.md
  */
-export default function VideoPlanCalendar({ active = true }: Props) {
+export default function VideoPlanCalendar({ active = true, agentDrawer = 'own' }: Props) {
     const open = active;
     const [anchor, setAnchor] = React.useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
     const [view, setView] = React.useState<'month' | 'list'>('month');
@@ -573,7 +585,15 @@ export default function VideoPlanCalendar({ active = true }: Props) {
     const [selected, setSelected] = React.useState<PlanItem | null>(null);
     const [refreshing, setRefreshing] = React.useState<string | null>(null);
     const [nonce, setNonce] = React.useState(0);
-    const [agentVideoId, setAgentVideoId] = React.useState<number | null>(null);
+    const [searchParams, setSearchParams] = useSearchParams();
+    const agentVideoId = parseShortVideoAgentIdFromSearch(searchParams.toString());
+    const agentTab = parseShortVideoAgentTabFromSearch(searchParams.toString());
+    const openAgent = React.useCallback((videoId: number) => {
+        setSearchParams(openShortVideoAgentInSearchParams(searchParams, videoId));
+    }, [searchParams, setSearchParams]);
+    const closeAgent = React.useCallback(() => {
+        setSearchParams(clearShortVideoAgentSearchParams(searchParams), { replace: true });
+    }, [searchParams, setSearchParams]);
     const refreshedRef = React.useRef(new Set<number>());
 
     const range = React.useMemo(() => {
@@ -584,6 +604,13 @@ export default function VideoPlanCalendar({ active = true }: Props) {
     }, [anchor, view]);
 
     const reload = React.useCallback(() => setNonce((n) => n + 1), []);
+
+    // The agent video was closed (URL param gone): progress may have changed there, read the calendar again.
+    const prevAgentRef = React.useRef(agentVideoId);
+    React.useEffect(() => {
+        if (prevAgentRef.current && !agentVideoId) reload();
+        prevAgentRef.current = agentVideoId;
+    }, [agentVideoId, reload]);
 
     React.useEffect(() => {
         if (!open) {
@@ -638,7 +665,7 @@ export default function VideoPlanCalendar({ active = true }: Props) {
     }, [data]);
 
     return (
-        <OpenAgentContext.Provider value={setAgentVideoId}>
+        <OpenAgentContext.Provider value={openAgent}>
             <Stack spacing={2} sx={{ py: 2 }}>
                 <Alert severity="info" sx={{ py: 0 }}>
                     Lịch <b>dự kiến</b>: ngày đăng là kế hoạch, bạn chủ động thời gian hoàn thành. Kéo thả video sang ngày khác để đổi lịch; bấm vào video để xem tiến độ, context agent đã lưu và lệnh tiếp tục.
@@ -689,11 +716,12 @@ export default function VideoPlanCalendar({ active = true }: Props) {
                 {data ? <Batches batches={data.batches} /> : null}
             </Stack>
             <DetailDialog item={selected} onClose={() => setSelected(null)} onChanged={reload} />
-            {agentVideoId ? (
+            {agentDrawer === 'own' && agentVideoId ? (
                 <ShortVideoAgentAudioDrawer
                     open
                     shortVideoId={agentVideoId}
-                    onClose={() => { setAgentVideoId(null); reload(); }}
+                    initialTab={agentTab}
+                    onClose={closeAgent}
                     onUploaded={reload}
                 />
             ) : null}

@@ -2,6 +2,7 @@ import React from 'react';
 import SceneAssetPreviewDialog from './SceneAssetPreviewDialog';
 import BeatVoiceSummary from './BeatVoiceSummary';
 import CottageOutlinedIcon from '@mui/icons-material/CottageOutlined';
+import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import { Alert, Box, Button, Chip, Stack, Typography, IconButton, Tooltip, CircularProgress } from '@mui/material';
@@ -37,7 +38,7 @@ export default function SceneAssetBeatSummary({shortVideoId, beatId, variant = '
         if (asset) setPreview(asset);
     };
     const mapping = registry?.beats?.[beatId];
-    const ids = mapping ? [mapping.environment_id, ...(mapping.additional_environment_ids || []), ...mapping.character_ids].filter(Boolean) : [];
+    const ids = mapping ? [mapping.environment_id, ...(mapping.additional_environment_ids || []), ...(mapping.object_ids || []), ...mapping.character_ids].filter(Boolean) : [];
     const previewDialog = <SceneAssetPreviewDialog shortVideoId={shortVideoId} asset={preview} onClose={() => setPreview(null)} onRegistryChange={setRegistry}/>;
     if (variant === 'toolbar') {
         return <Stack role="group" aria-label="Asset dùng trong beat" direction="column" alignItems="center" spacing={0.75}
@@ -48,14 +49,15 @@ export default function SceneAssetBeatSummary({shortVideoId, beatId, variant = '
             {ids.map(id => {
                 const asset = registry?.assets?.[id];
                 const environment = asset?.kind === 'environment';
-                const label = `Mở ${environment ? 'bối cảnh' : 'nhân vật'}: ${asset?.name || id}`;
+                const object = asset?.kind === 'object';
+                const label = `Mở ${environment ? 'bối cảnh' : object ? 'đồ vật' : 'nhân vật'}: ${asset?.name || id}`;
                 return <Tooltip key={id} placement="left" title={`${label}${asset?.has_html ? '' : ' — chưa có HTML'}`}>
                     <span><IconButton size="small" aria-label={label} disabled={!asset} onClick={() => void loadPreview(id)}
                         sx={{width: 32, height: 32, borderRadius: 1, color: 'common.white',
-                            bgcolor: environment ? 'rgba(123,31,162,0.88)' : 'rgba(0,105,92,0.88)',
-                            '&:hover': {bgcolor: environment ? 'rgba(123,31,162,1)' : 'rgba(0,105,92,1)'},
+                            bgcolor: environment ? 'rgba(123,31,162,0.88)' : object ? 'rgba(230,81,0,0.88)' : 'rgba(0,105,92,0.88)',
+                            '&:hover': {bgcolor: environment ? 'rgba(123,31,162,1)' : object ? 'rgba(230,81,0,1)' : 'rgba(0,105,92,1)'},
                             '&.Mui-disabled': {color: 'rgba(255,255,255,0.38)', bgcolor: 'rgba(0,0,0,0.4)'}}}>
-                        {environment ? <CottageOutlinedIcon fontSize="small"/> : <PersonOutlineIcon fontSize="small"/>}
+                        {environment ? <CottageOutlinedIcon fontSize="small"/> : object ? <Inventory2OutlinedIcon fontSize="small"/> : <PersonOutlineIcon fontSize="small"/>}
                     </IconButton></span>
                 </Tooltip>;
             })}
@@ -76,7 +78,7 @@ export default function SceneAssetBeatSummary({shortVideoId, beatId, variant = '
             {ids.map(id => {
                 const asset = registry?.assets?.[id];
                 return <Stack key={id} direction="row" alignItems="center" flexWrap="wrap" gap={1}>
-                    <Typography variant="body2">{asset?.kind === 'character' ? 'Nhân vật' : 'Bối cảnh'}: <b>{asset?.name || id}</b></Typography>
+                    <Typography variant="body2">{asset?.kind === 'character' ? 'Nhân vật' : asset?.kind === 'object' ? 'Đồ vật' : 'Bối cảnh'}: <b>{asset?.name || id}</b></Typography>
                     <Chip size="small" label={id}/>
                     <Chip size="small" color={asset?.ready ? 'success' : 'warning'} label={asset?.ready ? 'Sẵn sàng' : 'Cần cập nhật HTML'}/>
                     <Button size="small" disabled={!asset} onClick={() => void loadPreview(id)}>Xem asset</Button>

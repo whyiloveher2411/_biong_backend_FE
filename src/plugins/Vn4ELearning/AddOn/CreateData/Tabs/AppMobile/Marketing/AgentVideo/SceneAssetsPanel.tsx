@@ -9,6 +9,7 @@ import {listShortVideoModel3ds, ShortVideoModel3d, CharacterConfig, buildModel3d
 import SceneAssetPreviewDialog from './SceneAssetPreviewDialog';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
 import CottageOutlinedIcon from '@mui/icons-material/CottageOutlined';
+import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import ReplayIcon from '@mui/icons-material/Replay';
@@ -305,6 +306,7 @@ export default function SceneAssetsPanel({shortVideoId}: Props) {
     const assets = Object.values(registry.assets || {});
     const environments = assets.filter(a => a.kind === 'environment');
     const characters = assets.filter(a => a.kind === 'character');
+    const objects = assets.filter(a => a.kind === 'object');
     const working = draft || registry;
     const locked = Boolean(busy) || loading;
     const patchBeat = (id: string, patch: Record<string, unknown>) => setDraft(prev => {
@@ -338,17 +340,22 @@ export default function SceneAssetsPanel({shortVideoId}: Props) {
             <Button size="small" sx={compactButtonSx} variant="contained" color="primary" startIcon={<PlayArrowIcon/>} disabled={locked} onClick={() => void run('queue-all', 'enqueue', {kind: 'all',provider})}>Tạo HTML còn thiếu</Button>
             <Button size="small" sx={compactButtonSx} variant="outlined" color="warning" startIcon={<ReplayIcon/>} disabled={locked || assets.some(a => ['queued', 'processing'].includes(a.generation?.status || ''))} onClick={() => setRegenerate(true)}>Tạo lại tất cả</Button>
         </Stack>}
-        {!loading && (['character', 'environment'] as const).map(kind => {
+        {!loading && working.object_plan && !objects.length && <Alert severity="info" sx={{py: 0}}>Không có đồ vật chính: {working.object_plan}</Alert>}
+        {!loading && (['object', 'character', 'environment'] as const).map(kind => {
             const isCharacter = kind === 'character';
+            // Detailed object (01/12/2026): the subject of the video, built by the agent (prompt → check → independent review → save).
+            const isObject = kind === 'object';
             const color = isCharacter ? 'primary' as const : 'secondary' as const;
+            const rowsOfKind = assets.filter(a => a.kind === kind);
+            if (isObject && !rowsOfKind.length) return null;
             const rows = assets.filter(a => a.kind === kind);
             const active = rows.filter(a => ['queued', 'processing'].includes(a.generation?.status || '')).length;
             const done = rows.filter(a => a.ready).length;
-            return <Box component="section" aria-label={isCharacter ? 'Hồ sơ nhân vật' : 'Hồ sơ bối cảnh'} key={kind} sx={{border: '1px solid', borderColor: isCharacter ? 'primary.light' : 'secondary.light', borderRadius: 2, overflow: 'hidden'}}>
-                <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1} sx={{p: 1, bgcolor: isCharacter ? 'rgba(25,118,210,.07)' : 'rgba(156,39,176,.07)'}}>
-                    {isCharacter ? <PersonOutlineIcon color="primary"/> : <CottageOutlinedIcon color="secondary"/>}
-                    <Box sx={{flex: 1, minWidth: 160}}><Typography variant="subtitle1" fontWeight={700}>{isCharacter ? 'Nhân vật' : 'Bối cảnh'}</Typography><Typography variant="caption" color="text.secondary">{isCharacter ? 'Ngoại hình, rig và biểu cảm dùng chung' : 'Không gian, đồ vật cố định và vị trí staging'} · {done}/{rows.length} có HTML{active ? ` · ${active} đang chờ/chạy` : ''}</Typography></Box>
-                    <Button size="small" sx={compactButtonSx} variant="contained" color={color} startIcon={<PlayArrowIcon/>} disabled={locked || !rows.some(a => !a.ready && !a.character_design && !['queued', 'processing'].includes(a.generation?.status || ''))} onClick={() => void run('queue:' + kind, 'enqueue', {kind,provider})}>{isCharacter ? 'Tạo nhân vật còn thiếu' : 'Tạo bối cảnh còn thiếu'}</Button>
+            return <Box component="section" aria-label={isObject ? 'Hồ sơ đồ vật' : isCharacter ? 'Hồ sơ nhân vật' : 'Hồ sơ bối cảnh'} key={kind} sx={{border: '1px solid', borderColor: isObject ? 'warning.light' : isCharacter ? 'primary.light' : 'secondary.light', borderRadius: 2, overflow: 'hidden'}}>
+                <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1} sx={{p: 1, bgcolor: isObject ? 'rgba(237,108,2,.08)' : isCharacter ? 'rgba(25,118,210,.07)' : 'rgba(156,39,176,.07)'}}>
+                    {isObject ? <Inventory2OutlinedIcon color="warning"/> : isCharacter ? <PersonOutlineIcon color="primary"/> : <CottageOutlinedIcon color="secondary"/>}
+                    <Box sx={{flex: 1, minWidth: 160}}><Typography variant="subtitle1" fontWeight={700}>{isObject ? 'Đồ vật' : isCharacter ? 'Nhân vật' : 'Bối cảnh'}</Typography><Typography variant="caption" color="text.secondary">{isObject ? 'Chủ thể của video: bộ phận trong, cơ cấu chuyển động, mặt cắt, tách rời — agent dựng theo nguồn thật + review độc lập' : isCharacter ? 'Ngoại hình, rig và biểu cảm dùng chung' : 'Không gian, đồ vật cố định và vị trí staging'} · {done}/{rows.length} có HTML{active ? ` · ${active} đang chờ/chạy` : ''}</Typography></Box>
+                    {!isObject && <Button size="small" sx={compactButtonSx} variant="contained" color={color} startIcon={<PlayArrowIcon/>} disabled={locked || !rows.some(a => !a.ready && !a.character_design && !['queued', 'processing'].includes(a.generation?.status || ''))} onClick={() => void run('queue:' + kind, 'enqueue', {kind,provider})}>{isCharacter ? 'Tạo nhân vật còn thiếu' : 'Tạo bối cảnh còn thiếu'}</Button>}
                 </Stack>
                 <Stack spacing={1} sx={{p: 1.25}}>
                     {!rows.length && <Typography variant="body2" color="text.secondary">Chưa có {isCharacter ? 'nhân vật' : 'bối cảnh'}.</Typography>}
@@ -356,12 +363,12 @@ export default function SceneAssetsPanel({shortVideoId}: Props) {
                         const generation = asset.generation;
                         const running = ['queued', 'processing'].includes(generation?.status || '');
                         const label = generation?.status === 'queued' ? 'Đang chờ queue' : generation?.status === 'processing' ? generation.phase === 'repairing' ? `Đang tự sửa (${generation.repair_attempt || 0}/3)` : 'Đang tạo / chạy kiểm tra…' : generation?.status === 'failed' ? 'Tạo HTML lỗi' : generation?.status === 'cancelled' ? 'Job queue đã dừng' : asset.model_snapshot ? 'Nhân vật thư viện' : asset.character_design ? (asset.ready ? 'Nhân vật thiết kế' : 'Cần cập nhật thiết kế') : asset.ready ? 'Đã có HTML' : asset.has_html ? 'Cần cập nhật' : 'Chưa có HTML';
-                        return <Box key={asset.id} data-testid={'scene-asset-' + asset.id} sx={{p: 1, border: '1px solid', borderColor: 'divider', borderLeft: '4px solid', borderLeftColor: isCharacter ? 'primary.main' : 'secondary.main', borderRadius: 1.5, bgcolor: 'background.paper', contentVisibility: 'auto', containIntrinsicSize: 'auto 130px'}}>
+                        return <Box key={asset.id} data-testid={'scene-asset-' + asset.id} sx={{p: 1, border: '1px solid', borderColor: 'divider', borderLeft: '4px solid', borderLeftColor: isObject ? 'warning.main' : isCharacter ? 'primary.main' : 'secondary.main', borderRadius: 1.5, bgcolor: 'background.paper', contentVisibility: 'auto', containIntrinsicSize: 'auto 130px'}}>
                             <Stack gap={1} sx={{display:'grid',gridTemplateColumns:{xs:'68px minmax(0,1fr)',sm:'68px minmax(0,1fr) auto'},alignItems:'start'}}>
                                 <Stack alignItems="center" spacing={.75} sx={{width:68,gridColumn:1,gridRow:{xs:'1 / span 2',sm:1}}}>
                                     <Box sx={{position:'relative',width:48,height:48}}>
                                         <Tooltip title="Xem preview"><IconButton aria-label={`Xem preview ${asset.name}`} onClick={()=>setPreview(asset)} sx={{width:48,height:48,bgcolor:'action.hover',borderRadius:isCharacter?'50%':1.5}}>
-                                            {asset.model_snapshot?.thumbnail_url?<Box component="img" src={asset.model_snapshot.thumbnail_url} alt="" sx={{width:'100%',height:'100%',objectFit:'cover',borderRadius:'inherit'}}/>:isCharacter?<PersonOutlineIcon color="primary"/>:<CottageOutlinedIcon color="secondary"/>}
+                                            {asset.model_snapshot?.thumbnail_url?<Box component="img" src={asset.model_snapshot.thumbnail_url} alt="" sx={{width:'100%',height:'100%',objectFit:'cover',borderRadius:'inherit'}}/>:isObject?<Inventory2OutlinedIcon color="warning"/>:isCharacter?<PersonOutlineIcon color="primary"/>:<CottageOutlinedIcon color="secondary"/>}
                                         </IconButton></Tooltip>
                                         <Tooltip title="Sửa hồ sơ"><IconButton size="small" aria-label={`Sửa hồ sơ ${asset.name}`} disabled={locked||running} onClick={()=>openProfile(asset)} sx={{position:'absolute',right:-4,bottom:-4,width:22,height:22,bgcolor:'background.paper',border:'1px solid',borderColor:'divider','&:hover':{bgcolor:'action.selected'}}}><EditOutlinedIcon sx={{fontSize:14}}/></IconButton></Tooltip>
                                     </Box>
@@ -376,14 +383,18 @@ export default function SceneAssetsPanel({shortVideoId}: Props) {
                                         <Tooltip describeChild title="Phối ngoại hình bằng bộ Thiết kế"><span><Button size="small" sx={compactButtonSx} variant="contained" disabled={locked||running} onClick={()=>setDesignAsset(asset)}>Thiết kế</Button></span></Tooltip>
                                         <Tooltip describeChild title="Dùng nhân vật GLB từ thư viện 3D"><span><Button size="small" sx={compactButtonSx} variant="text" disabled={locked||running} onClick={()=>void pickCharacter(asset)}>GLB</Button></span></Tooltip>
                                     </Stack>}
-                                    {!asset.model_snapshot&&!asset.character_design&&<Stack direction="row" gap={.75} flexWrap="wrap" alignItems="center" sx={{mt:1}}>
+                                    {isObject&&<Typography variant="caption" color="text.secondary" component="div" sx={{mt:.75}}>
+                                        {asset.object_check ? `${asset.object_check.parts ?? '?'} bộ phận · bên trong: ${(asset.object_check.inner || []).join(', ') || '—'} · trạng thái: ${(asset.object_check.states || []).join(', ') || '—'} · ${asset.object_check.size ? asset.object_check.size.join(' × ') + ' m' : ''} · ${(asset.object_check.sources || []).length} nguồn` : 'Chưa dựng: agent dựng bằng object-asset.php (kiểm tra + review độc lập)'}
+                                        {asset.object_review?.reviewer ? ` · review: ${asset.object_review.reviewer}` : ''}{asset.object_library?.code ? ` · từ kho ${asset.object_library.code}` : ''}
+                                    </Typography>}
+                                    {!isObject&&!asset.model_snapshot&&!asset.character_design&&<Stack direction="row" gap={.75} flexWrap="wrap" alignItems="center" sx={{mt:1}}>
                                         {(['deepseek','claude'] as const).map(target=><Button key={target} size="small" sx={compactButtonSx} variant="outlined" startIcon={<img src={`${process.env.PUBLIC_URL||''}/images/workflow/${target}.svg`} width={18} height={18} alt=""/>} disabled={locked||running} onClick={()=>void run(asset.id,'open',{asset_id:asset.id,provider:target})}>{target==='claude'?'Claude':'DeepSeek'}</Button>)}
                                     </Stack>}
                                 </Box>
                                 <Stack alignItems="flex-end" spacing={.75} sx={{minWidth:0,gridColumn:{xs:2,sm:3},gridRow:{xs:2,sm:1},alignItems:{xs:'flex-start',sm:'flex-end'}}}>
                                     <Chip size="small" sx={{maxWidth:'100%'}} color={running?'info':generation?.status==='failed'?'error':asset.ready?'success':'warning'} label={generation?.provider&&!asset.model_snapshot?`${generation.provider==='claude'?'Claude':'DeepSeek'} · ${label}`:label}/>
                                     {asset.model_snapshot&&<Button size="small" sx={compactButtonSx} variant="outlined" disabled={locked} onClick={()=>setSwitchHtml(asset)}>Dùng HTML</Button>}
-                                    {!asset.model_snapshot&&!asset.character_design&&<Button size="small" sx={compactButtonSx} variant="outlined" startIcon={<PlayArrowIcon/>} disabled={locked||running} onClick={()=>void run('queue:'+asset.id,'enqueue',{asset_id:asset.id,force:true,provider})}>Tạo</Button>}
+                                    {!isObject&&!asset.model_snapshot&&!asset.character_design&&<Button size="small" sx={compactButtonSx} variant="outlined" startIcon={<PlayArrowIcon/>} disabled={locked||running} onClick={()=>void run('queue:'+asset.id,'enqueue',{asset_id:asset.id,force:true,provider})}>Tạo</Button>}
                                     {!asset.model_snapshot&&!asset.character_design&&<Button size="small" sx={compactButtonSx} startIcon={busy==='copy:'+asset.id?<CircularProgress size={12}/>:<ContentCopyIcon/>} disabled={locked} onClick={()=>void copyAssetPrompt(asset)}>Copy prompt</Button>}
                                 </Stack>
                             </Stack>
@@ -407,6 +418,7 @@ export default function SceneAssetsPanel({shortVideoId}: Props) {
                     <Stack direction="row" gap={1} alignItems="center" sx={{mb: 1}}><Typography variant="body2">{beat.id}</Typography><Chip size="small" color={beat.status === 'ready' ? 'success' : 'default'} label={beat.status === 'ready' ? 'Đồng bộ' : beat.status === 'stale' ? 'Cần dựng lại' : 'Chưa có HTML beat'}/></Stack>
                     <FormControl size="small" fullWidth sx={{mb: 1}}><InputLabel>Bối cảnh</InputLabel><Select label="Bối cảnh" value={beat.environment_id} onChange={e => patchBeat(beat.id, {environment_id: e.target.value, additional_environment_ids: (beat.additional_environment_ids || []).filter(id => id !== e.target.value)})}><MenuItem value="">Không dùng</MenuItem>{environments.map(a => <MenuItem key={a.id} value={a.id}>{a.name}{a.ready ? '' : ' — chưa có HTML'}</MenuItem>)}</Select></FormControl>
                     <FormControl size="small" fullWidth sx={{mb: 1}}><InputLabel>Bối cảnh bổ sung trong beat</InputLabel><Select multiple label="Bối cảnh bổ sung trong beat" value={beat.additional_environment_ids || []} onChange={e => patchBeat(beat.id, {additional_environment_ids: typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value})}>{environments.filter(a => a.id !== beat.environment_id).map(a => <MenuItem key={a.id} value={a.id}>{a.name}{a.ready ? '' : ' — chưa có HTML'}</MenuItem>)}</Select></FormControl>
+                    {objects.length > 0 && <FormControl size="small" fullWidth sx={{mb: 1}}><InputLabel>Đồ vật</InputLabel><Select multiple label="Đồ vật" value={beat.object_ids || []} onChange={e => patchBeat(beat.id, {object_ids: typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value})}>{objects.map(a => <MenuItem key={a.id} value={a.id}>{a.name}{a.ready ? '' : ' — chưa có HTML'}</MenuItem>)}</Select></FormControl>}
                     <FormControl size="small" fullWidth sx={{mb: 1}}><InputLabel>Nhân vật</InputLabel><Select multiple label="Nhân vật" value={beat.character_ids} onChange={e => patchBeat(beat.id, {character_ids: typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value})}>{characters.map(a => <MenuItem key={a.id} value={a.id}>{a.name}{a.ready ? '' : ' — chưa có HTML'}</MenuItem>)}</Select></FormControl>
                     <TextField fullWidth multiline size="small" label="Hành động / trạng thái nối cảnh" value={beat.continuity} onChange={e => patchBeat(beat.id, {continuity: e.target.value})}/>
                 </Box>)}</Stack>

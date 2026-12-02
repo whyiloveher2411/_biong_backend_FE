@@ -1,5 +1,6 @@
 import React from 'react';
 import {Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, Tab, Tabs, TextField, Typography} from '@mui/material';
+import ObjectLibrary from './ObjectLibrary';
 import DrawerCustom from 'components/molecules/DrawerCustom';
 import {
     ANIMAL_SOURCE_LABEL, DRESS_ITEMS, DressItem, LibraryMaterial, PixelFxEffect, VisualLibraryData,
@@ -12,7 +13,7 @@ import BuildingLibrary, {BuildingLibraryData} from './BuildingLibrary';
 import PolyforkLibrary, {PolyforkLibraryData} from './PolyforkLibrary';
 import PhotoLibrary, {PhotoLibraryData} from './PhotoLibrary';
 
-type Kind = 'dress' | 'building' | 'polyfork' | 'photo' | 'people' | 'motion' | 'pixelfx' | 'material';
+type Kind = 'dress' | 'object' | 'building' | 'polyfork' | 'photo' | 'people' | 'motion' | 'pixelfx' | 'material';
 type Card = {kind: Kind; id: string; name: string; group: string; thumb: string; dark?: boolean; search: string; dress?: DressItem; effect?: PixelFxEffect; material?: LibraryMaterial};
 
 type ThumbKind = 'dress' | 'pixelfx';
@@ -22,6 +23,7 @@ const isThumbKind = (k: Kind): k is ThumbKind => k === 'dress' || k === 'pixelfx
 
 const TABS: Array<{kind: Kind; label: string; hint: string}> = [
     {kind: 'dress', label: 'Đồ vật 3D', hint: 'Bộ đồ vật dựng sẵn THREE.SVDress cho bối cảnh và beat: nội thất, bếp, điện tử, đèn, kiến trúc, đồ mềm, đồ ăn, dụng cụ, đường phố, xe, cây cỏ. Chất liệu (vân gỗ, vải dệt, kim loại, đá, da, cao su…) sinh bằng code, không tải file. Vật ngoài danh sách do agent tự dựng trong từng bối cảnh.'},
+    {kind: 'object', label: 'Đồ vật chi tiết (kho riêng)', hint: 'KHÔNG phải đồ vật hình ảnh: đây là đồ vật CHỦ THỂ của video (vd. bình gas, máy sấy, thang máy) dựng theo nguồn kỹ thuật thật — đủ bộ phận bên trong, cơ cấu chuyển động, mặt cắt, tách rời — đã qua kiểm tra tự động và một reviewer độc lập. Video sau tìm và dùng lại (object-asset.php library-find / library-use) thay vì dựng lại.'},
     {kind: 'building', label: 'Nhà (từ ảnh)', hint: 'Nhà dựng sẵn từ ảnh tham chiếu: ghép bằng khối thật, bề mặt từng khối cắt từ ảnh. Bối cảnh ngoài trời chọn nhà ở đây bằng mã nha_<nhóm>_<số> qua THREE.SVBuildings.create, không dựng lại nhà cho từng video. Thêm nhà bằng scripts/beat-html/building-library.mjs.'},
     {kind: 'polyfork', label: 'Đồ vật Polyfork', hint: 'Đồ đường phố, xe cộ và mặt đất lát (hè, viền đường có cống, mặt đường kẻ vạch, lối đi, hàng rào) tải từ polyfork.dev, gọi bằng mã pf_… qua THREE.SVPolyfork.create. Mặc định đổi sang vật liệu D.mat có vân cho hợp nhà SVBuildings và cây SVDress. Thêm món bằng scripts/beat-html/polyfork.mjs search … rồi add <id>.'},
     {kind: 'photo', label: 'Trời & mặt đất', hint: 'Bầu trời chụp thật (HDRI Poly Haven, CC0) cho beat ngoài trời: THREE.SVSky.apply(scene, renderer, \'sky_…\', {sun, sunAt}) dựng vòm trời, ánh sáng môi trường, sương xa và hướng mặt trời theo ảnh. Mặt đất ảnh quét thật (ambientCG, CC0) cho đường, vỉa hè, sân, cỏ, luống: THREE.SVSurfaces.plane/mat(\'srf_…\'); đồ vật mặt đất Polyfork dùng sẵn. Thêm bằng scripts/beat-html/photo-library.mjs.'},
@@ -133,6 +135,7 @@ function LibraryCard({card, onOpen, onVisible}: {card: Card; onOpen: (card: Card
 }
 
 export default function VisualLibraryDrawer({open, onClose}: {open: boolean; onClose: () => void}) {
+    const [objectCount, setObjectCount] = React.useState<number | null>(null);
     const [tab, setTab] = React.useState<Kind>('dress'), [query, setQuery] = React.useState(''), [group, setGroup] = React.useState('all');
     const [data, setData] = React.useState<VisualLibraryData | null>(null), [error, setError] = React.useState(''), [selected, setSelected] = React.useState<Card | null>(null);
     const [castCount, setCastCount] = React.useState<number | null>(null);
@@ -221,11 +224,11 @@ export default function VisualLibraryDrawer({open, onClose}: {open: boolean; onC
         ? DRESS_ITEMS.map((item) => ({kind: 'dress', id: item.id, name: item.name, group: item.group, thumb: thumbCache.dress[item.id] || '', dress: item, search: `${item.name} ${item.group} ${item.call} ${item.source ? ANIMAL_SOURCE_LABEL[item.source].label : ''}`.toLowerCase()}))
         : tab === 'pixelfx'
             ? (data?.pixelfx?.effects || []).map((effect) => ({kind: 'pixelfx', id: effect.id, name: effect.name, group: effect.category, thumb: thumbCache.pixelfx[effect.id] || '', dark: true, effect, search: `${effect.id} ${effect.name} ${effect.desc || ''} ${(effect.tags || []).join(' ')}`.toLowerCase()}))
-            : tab === 'people' || tab === 'motion' || tab === 'building' ? [] : (data?.materials || []).map((material) => ({kind: 'material', id: material.key, name: material.assetId, group: material.category, thumb: material.thumb, material, search: `${material.assetId} ${material.category}`.toLowerCase()}));
+            : tab === 'people' || tab === 'motion' || tab === 'building' || tab === 'object' ? [] : (data?.materials || []).map((material) => ({kind: 'material', id: material.key, name: material.assetId, group: material.category, thumb: material.thumb, material, search: `${material.assetId} ${material.category}`.toLowerCase()}));
     const groups = Array.from(new Set(cards.map((card) => card.group)));
     const visible = cards.filter((card) => (group === 'all' || card.group === group) && card.search.includes(query.trim().toLowerCase()));
     const info = TABS.find((item) => item.kind === tab);
-    const loading = tab !== 'dress' && tab !== 'people' && tab !== 'motion' && !data && !error;
+    const loading = tab !== 'dress' && tab !== 'people' && tab !== 'motion' && tab !== 'object' && !data && !error;
 
     return <DrawerCustom open={open} onClose={onClose} title="Thư viện hình ảnh" width={1100} activeOnClose>
         <Stack spacing={1.5}>
@@ -233,10 +236,10 @@ export default function VisualLibraryDrawer({open, onClose}: {open: boolean; onC
             {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
             <Tabs value={tab} onChange={(_, value: Kind) => { setTab(value); setGroup('all'); setQuery(''); }} aria-label="Loại thư viện hình ảnh">
                 {TABS.map((item) => <Tab key={item.kind} value={item.kind} sx={{textTransform: 'none', fontWeight: 600}}
-                    label={`${item.label} (${item.kind === 'dress' ? DRESS_ITEMS.length : item.kind === 'building' ? ((data as {buildings?: BuildingLibraryData} | null)?.buildings?.items.length ?? '…') : item.kind === 'polyfork' ? ((data as {polyfork?: PolyforkLibraryData} | null)?.polyfork?.items.length ?? '…') : item.kind === 'photo' ? ((((p?: PhotoLibraryData) => p ? p.skies.length + p.surfaces.length : '…')((data as {photo?: PhotoLibraryData} | null)?.photo))) : item.kind === 'people' ? (castCount ?? '…') : item.kind === 'motion' ? ((data as {mocap?: {clips: unknown[]}} | null)?.mocap?.clips.length ?? '…') : item.kind === 'pixelfx' ? (data?.pixelfx?.effects.length ?? '…') : (data?.materials?.length ?? '…')})`}/>)}
+                    label={`${item.label} (${item.kind === 'object' ? (objectCount ?? '…') : item.kind === 'dress' ? DRESS_ITEMS.length : item.kind === 'building' ? ((data as {buildings?: BuildingLibraryData} | null)?.buildings?.items.length ?? '…') : item.kind === 'polyfork' ? ((data as {polyfork?: PolyforkLibraryData} | null)?.polyfork?.items.length ?? '…') : item.kind === 'photo' ? ((((p?: PhotoLibraryData) => p ? p.skies.length + p.surfaces.length : '…')((data as {photo?: PhotoLibraryData} | null)?.photo))) : item.kind === 'people' ? (castCount ?? '…') : item.kind === 'motion' ? ((data as {mocap?: {clips: unknown[]}} | null)?.mocap?.clips.length ?? '…') : item.kind === 'pixelfx' ? (data?.pixelfx?.effects.length ?? '…') : (data?.materials?.length ?? '…')})`}/>)}
             </Tabs>
             <Typography variant="caption" sx={{color: 'text.secondary'}}>{info?.hint}</Typography>
-            {tab === 'building' ? <BuildingLibrary data={(data as {buildings?: BuildingLibraryData} | null)?.buildings}/> : tab === 'polyfork' ? <PolyforkLibrary data={(data as {polyfork?: PolyforkLibraryData} | null)?.polyfork}/> : tab === 'photo' ? <PhotoLibrary data={(data as {photo?: PhotoLibraryData} | null)?.photo}/> : tab === 'people' ? <CharacterBook open={open} runtime={runtime} data={data} onCount={setCastCount}/> : tab === 'motion' ? <MotionLibrary open={open} runtime={runtime} data={data}/> : <>
+            {tab === 'object' ? <ObjectLibrary open={open} onCount={setObjectCount}/> : tab === 'building' ? <BuildingLibrary data={(data as {buildings?: BuildingLibraryData} | null)?.buildings}/> : tab === 'polyfork' ? <PolyforkLibrary data={(data as {polyfork?: PolyforkLibraryData} | null)?.polyfork}/> : tab === 'photo' ? <PhotoLibrary data={(data as {photo?: PhotoLibraryData} | null)?.photo}/> : tab === 'people' ? <CharacterBook open={open} runtime={runtime} data={data} onCount={setCastCount}/> : tab === 'motion' ? <MotionLibrary open={open} runtime={runtime} data={data}/> : <>
             <Stack direction={{xs: 'column', sm: 'row'}} spacing={1} alignItems={{sm: 'center'}}>
                 <TextField size="small" label="Tìm trong thư viện" value={query} onChange={(e) => setQuery(e.target.value)} sx={{flex: 1}}/>
                 <TextField select size="small" label="Nhóm" value={group} onChange={(e) => setGroup(e.target.value)} sx={{minWidth: 200}}>
