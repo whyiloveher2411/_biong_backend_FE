@@ -258,9 +258,9 @@ server.tool(
         action: z.literal('script_review'),
         operation: z.enum(['get', 'check', 'store']),
         script: z.string().max(60000).optional().describe('Kịch bản ứng viên (thẻ <voice>); bỏ trống = kịch bản đang lưu. store luôn dùng bản đang lưu và đòi lời nói trùng bản đã review.'),
-        review: z.record(z.unknown()).optional().describe('sv_script_review_v1: review_skeleton của get + reviewers[] = JSON nguyên văn của 2 reviewer độc lập (nguoi-nghe-lanh, bien-tap-truyen) + round 1–3 + history.'),
-        user_override: z.string().trim().min(1).max(4000).optional().describe('Chỉ khi hết 3 vòng chưa pass: trích NGUYÊN VĂN tin nhắn user chấp nhận kịch bản; không tự viết.'),
-      }).describe('Vòng chất lượng kịch bản story (video tạo từ 19/11/2026 23:00): get = đo bằng code (độ dài, câu mở, CTA, câu dài, mốc giờ, gate kiểu lời) + 2 prompt reviewer đã điền kịch bản; chạy mỗi prompt trong agent MỚI độc lập, check, sửa theo blocking (giữ keep), tối đa 3 vòng; store gắn review đạt vào lời nói của kịch bản đang lưu. beat_audio/narration từ chối script_review_required khi chưa có. Docs: docs/short-video/script-review.md.'),
+        review: z.record(z.unknown()).optional().describe('sv_script_review_v1: review_skeleton của get + reviewers[] = JSON nguyên văn của 2 reviewer độc lập (nguoi-nghe-lanh, bien-tap-truyen) + round (giữ đúng số code đưa) + history.'),
+        user_override: z.string().trim().min(1).max(4000).optional().describe('Chỉ khi hết 3 vòng chưa pass: trích NGUYÊN VĂN tin nhắn user (store = chấp nhận kịch bản; get = cho chạy thêm một vòng); không tự viết.'),
+      }).describe('Vòng chất lượng kịch bản story (video tạo từ 19/11/2026 23:00): get = đo bằng code (độ dài, câu mở, CTA, câu dài, mốc giờ, gate kiểu lời) + 2 prompt reviewer đã điền kịch bản; chạy mỗi prompt trong agent MỚI độc lập, check, sửa theo blocking (giữ keep), tối đa 3 vòng (code đếm; sau MỖI vòng phải check; từ vòng 2 là vòng kiểm lại: chỉ chạy các prompt được trả về, reviewer trả thêm previous[]); store gắn review đạt vào lời nói của kịch bản đang lưu. beat_audio/narration từ chối script_review_required khi chưa có. Docs: docs/short-video/script-review.md.'),
       z.object({
         action: z.literal('policy_check'),
         operation: z.enum(['get', 'check', 'store']),
