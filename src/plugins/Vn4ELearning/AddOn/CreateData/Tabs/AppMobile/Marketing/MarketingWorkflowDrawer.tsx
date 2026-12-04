@@ -606,7 +606,7 @@ export default function MarketingWorkflowDrawer({
 
     /** Dạng video của video-html: story (kể chuyện, mặc định) | showcase (bảng xếp hạng/so sánh một beat, camera tour) | explainer (giải thích đồ vật/cơ chế)
      *  | watch_talk (xem & bàn luận, 29/11/2026: nhân vật xem media thật trên tivi/biển quảng cáo/máy chiếu rồi tranh luận). */
-    const videoFormat: 'story' | 'showcase' | 'explainer' | 'watch_talk' = (['showcase', 'explainer', 'watch_talk'] as const).find(
+    const videoFormat: 'story' | 'showcase' | 'explainer' | 'watch_talk' | 'pov' = (['showcase', 'explainer', 'watch_talk', 'pov'] as const).find(
         (format) => format === effectiveChoiceValues['video-format'],
     ) || 'story';
 
@@ -632,7 +632,7 @@ export default function MarketingWorkflowDrawer({
      */
     const narrativeStyle: 'narration' | 'mixed' | 'dialogue-heavy' | 'dialogue' = videoFormat === 'story'
         ? ((['narration', 'dialogue-heavy', 'dialogue'] as const).find((style) => style === effectiveChoiceValues['narrative-style']) || 'mixed')
-        : videoFormat === 'watch_talk'   // xem & bàn luận: nhân vật gánh video (kể ít + thoại nhiều mặc định, hoặc toàn thoại)
+        : videoFormat === 'watch_talk' || videoFormat === 'pov'   // xem & bàn luận, nhập vai: nhân vật gánh video (kể ít + thoại nhiều mặc định, hoặc toàn thoại)
             ? (effectiveChoiceValues['narrative-style'] === 'dialogue' ? 'dialogue' : 'dialogue-heavy')
             : 'mixed';
 
@@ -738,6 +738,10 @@ export default function MarketingWorkflowDrawer({
         if ((choiceName === 'video-format' || choiceName === 'nhom-chu-de') && savedChoiceValues[choiceName] !== label) {
             delete next['script-clarity'];
             delete next['script-traits'];
+            // Nhập vai có mặc định hình ảnh riêng (tả thực): bỏ lựa chọn hình của dạng trước.
+            if (choiceName === 'video-format' && label === 'pov') {
+                ['character-style', 'ink-line', 'video-look', 'vfx-density'].forEach((key) => { delete next[key]; });
+            }
         }
         // Lựa chọn rỗng = chưa chọn → không lưu key, backend dùng mặc định của dạng video.
         if ((choiceName === 'script-traits' || choiceName === 'script-clarity') && label === '') delete next[choiceName];
@@ -1671,6 +1675,7 @@ export default function MarketingWorkflowDrawer({
                                         <ToggleButton value="showcase">Bảng xếp hạng / so sánh</ToggleButton>
                                         <ToggleButton value="explainer">Giải thích đồ vật / cơ chế</ToggleButton>
                                         <ToggleButton value="watch_talk">Xem & bàn luận</ToggleButton>
+                                        <ToggleButton value="pov">Nhập vai (POV)</ToggleButton>
                                     </ToggleButtonGroup>
                                 </Stack>
                             )}
@@ -1683,6 +1688,11 @@ export default function MarketingWorkflowDrawer({
                                 <Typography variant="caption" sx={{display: 'block', mt: 0.75, color: 'text.secondary'}}>
                                     Xem & bàn luận: 2–3 nhân vật xem một nội dung có thật (trend, review, tin công nghệ…) trên tivi, biển quảng cáo, máy chiếu hoặc điện thoại, bấm dừng rồi tranh luận; lời thoại là chính, đổi chỗ và có hành động phụ đời thực (bấm remote, uống nước, đứng dậy chỉ màn hình).
                                     {' '}Ảnh/clip chiếu trên màn hình nạp vào thư viện media kèm nguồn + giấy phép (media-library.mjs), có dòng ghi nguồn trên màn hình; không dùng tiếng gốc của clip. Vẫn chọn bối cảnh, nhân vật, style nhân vật như video kể chuyện.
+                                </Typography>
+                            )}
+                            {renderEngine === 'threejs' && videoFormat === 'pov' && (
+                                <Typography variant="caption" sx={{display: 'block', mt: 0.75, color: 'text.secondary'}}>
+                                    Nhập vai: cả video nhìn bằng mắt một nhân vật (người hoặc con vật), camera đi liền một mạch trong mỗi beat, không thẻ lựa chọn. Hình mặc định tả thực: người thường, không viền, điện ảnh đầy đủ, không hiệu ứng vẽ.
                                 </Typography>
                             )}
                             {renderEngine === 'threejs' && videoFormat === 'explainer' && (
@@ -1755,7 +1765,20 @@ export default function MarketingWorkflowDrawer({
                                         </Typography>
                                     </>
                                 )}
-                                {(videoFormat === 'story' || videoFormat === 'watch_talk') && (
+                                {videoFormat === 'pov' && (
+                                    <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
+                                        <Typography variant="subtitle2" sx={{minWidth: 96}}>Câu hỏi cuối video</Typography>
+                                        <ToggleButtonGroup exclusive size="small" color="primary"
+                                            value={effectiveChoiceValues['pov-end-question'] === 'yes' ? 'yes' : 'no'}
+                                            onChange={(_, value) => { if (value) void handleSelectChoice('pov-end-question', value); }}
+                                            disabled={Boolean(savingChoice)} aria-label="Câu hỏi cuối video"
+                                            sx={{'& .MuiToggleButton-root': {textTransform: 'none', fontWeight: 600, px: 1.5, py: 0.5}}}>
+                                            <ToggleButton value="no">Không (mặc định)</ToggleButton>
+                                            <ToggleButton value="yes">Có câu hỏi</ToggleButton>
+                                        </ToggleButtonGroup>
+                                    </Stack>
+                                )}
+                                {(videoFormat === 'story' || videoFormat === 'watch_talk' || videoFormat === 'pov') && (
                                     <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
                                         <Typography variant="subtitle2" sx={{minWidth: 96}}>Lời thoại</Typography>
                                         <ToggleButtonGroup exclusive size="small" color="primary"
@@ -1763,14 +1786,14 @@ export default function MarketingWorkflowDrawer({
                                             onChange={(_, value) => { if (value) void handleSelectChoice('narrative-style', value); }}
                                             disabled={Boolean(savingChoice)} aria-label="Lời thoại"
                                             sx={{'& .MuiToggleButton-root': {textTransform: 'none', fontWeight: 600, px: 1.5, py: 0.5}}}>
-                                            <ToggleButton value="narration" disabled={videoFormat === 'watch_talk'}>Toàn lời kể</ToggleButton>
-                                            <ToggleButton value="mixed" disabled={videoFormat === 'watch_talk'}>{videoFormat === 'watch_talk' ? 'Kể nhiều + thoại' : 'Kể nhiều + thoại (mặc định)'}</ToggleButton>
+                                            <ToggleButton value="narration" disabled={videoFormat === 'watch_talk' || videoFormat === 'pov'}>Toàn lời kể</ToggleButton>
+                                            <ToggleButton value="mixed" disabled={videoFormat === 'watch_talk' || videoFormat === 'pov'}>{videoFormat === 'watch_talk' ? 'Kể nhiều + thoại' : 'Kể nhiều + thoại (mặc định)'}</ToggleButton>
                                             <ToggleButton value="dialogue-heavy">{videoFormat === 'watch_talk' ? 'Kể ít + thoại nhiều (mặc định)' : 'Kể ít + thoại nhiều'}</ToggleButton>
                                             <ToggleButton value="dialogue" disabled={voiceMode === 'mixed'}>Toàn thoại</ToggleButton>
                                         </ToggleButtonGroup>
                                     </Stack>
                                 )}
-                                {(videoFormat === 'story' || videoFormat === 'watch_talk') && narrativeStyle !== 'mixed' && (
+                                {(videoFormat === 'story' || videoFormat === 'watch_talk' || videoFormat === 'pov') && narrativeStyle !== 'mixed' && (
                                     <Typography variant="caption" sx={{display: 'block', mt: 0.75, color: 'text.secondary'}}>
                                         {narrativeStyle === 'narration'
                                             ? 'Toàn lời kể: một giọng dẫn truyện kể cả video, nhân vật chỉ diễn (không mở miệng nói, không bong bóng thoại).'
@@ -1780,7 +1803,7 @@ export default function MarketingWorkflowDrawer({
                                         {' '}Chọn trước khi viết kịch bản; kịch bản sai kiểu lời sẽ bị từ chối khi lưu.
                                     </Typography>
                                 )}
-                                {(videoFormat === 'story' || videoFormat === 'watch_talk') && narrativeStyle !== 'narration' && (
+                                {(videoFormat === 'story' || videoFormat === 'watch_talk' || videoFormat === 'pov') && narrativeStyle !== 'narration' && (
                                     <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
                                         <Typography variant="subtitle2" sx={{minWidth: 96}}>Biểu cảm thoại</Typography>
                                         <ToggleButtonGroup exclusive size="small" color="primary"
@@ -1794,7 +1817,7 @@ export default function MarketingWorkflowDrawer({
                                         </ToggleButtonGroup>
                                     </Stack>
                                 )}
-                                {(videoFormat === 'story' || videoFormat === 'watch_talk') && narrativeStyle !== 'narration' && (
+                                {(videoFormat === 'story' || videoFormat === 'watch_talk' || videoFormat === 'pov') && narrativeStyle !== 'narration' && (
                                     <Typography variant="caption" sx={{display: 'block', mt: 0.75, color: 'text.secondary'}}>
                                         {dialogueEmotionLegacy
                                             ? 'Video cũ chưa chọn mức biểu cảm: giữ cách viết thoại cũ cho tới khi chọn.'
@@ -1911,7 +1934,7 @@ export default function MarketingWorkflowDrawer({
                                         onChange={(id) => { void handleSelectChoice('atlas-style', id); }} />
                                 </Stack>
                             )}
-                            {renderEngine === 'threejs' && (videoFormat === 'story' || videoFormat === 'watch_talk') && !atlasStyle && (
+                            {renderEngine === 'threejs' && (videoFormat === 'story' || videoFormat === 'watch_talk' || videoFormat === 'pov') && !atlasStyle && (
                                 <Stack direction={{xs: 'column', sm: 'row'}} alignItems="flex-start" gap={1} sx={{mt: 1}}>
                                     <Typography variant="subtitle2" sx={{minWidth: 96, pt: {sm: 0.5}}}>Style nhân vật</Typography>
                                     <AtlasStylePicker variant="cast" value={castStyle} options={castStyles}
@@ -1919,14 +1942,14 @@ export default function MarketingWorkflowDrawer({
                                         onChange={(id) => { void handleSelectChoice('character-style', id); }} />
                                 </Stack>
                             )}
-                            {renderEngine === 'threejs' && (videoFormat === 'story' || videoFormat === 'watch_talk') && !atlasStyle && Number(shortVideoId || 0) > 0 && (
+                            {renderEngine === 'threejs' && (videoFormat === 'story' || videoFormat === 'watch_talk' || videoFormat === 'pov') && !atlasStyle && Number(shortVideoId || 0) > 0 && (
                                 <Box sx={{mt: 1, pl: {sm: 'calc(96px + 8px)'}}}>
                                     <Button size="small" variant="outlined" sx={{textTransform: 'none'}} onClick={() => setCastPreviewOpen(true)}>
                                         Xem trước dàn nhân vật
                                     </Button>
                                 </Box>
                             )}
-                            {renderEngine === 'threejs' && (videoFormat === 'story' || videoFormat === 'watch_talk') && !atlasStyle && castStyle && (
+                            {renderEngine === 'threejs' && (videoFormat === 'story' || videoFormat === 'watch_talk' || videoFormat === 'pov') && !atlasStyle && castStyle && (
                                 <Typography variant="caption" sx={{display: 'block', mt: 0.75, color: 'text.secondary'}}>
                                     {castStyle === 'stick-head'
                                         ? 'Đầu tròn: giữ nguyên nhân vật thiết kế bằng Character Designer (dáng, quần áo, giày, tay, màu); chỉ đầu thành quả cầu màu da với mắt, mũi, miệng vẽ (da tối dùng nét sáng, da sáng dùng nét đen). Tóc, mũ, kính, râu không hiện. Cảm xúc phóng đại qua mắt và miệng. CMS tự đổi đầu khi ghép beat, kể cả beat đã dựng.'
@@ -2325,7 +2348,7 @@ export default function MarketingWorkflowDrawer({
                                                     // Item có nhóm lựa chọn (choice) → dùng file của option đang chọn.
                                                     // Nhóm chủ đề chỉ thuộc dạng kể chuyện (30/11/2026): dạng khác dùng prompt tìm chủ đề của chính dạng đó.
                                                     const formatTopicFile = workflow.key === 'video-html' && promptItem.choice === 'nhom-chu-de' && videoFormat !== 'story'
-                                                        ? ({explainer: 'tim-chu-de-explainer.md', watch_talk: 'tim-chu-de-watch-talk.md', showcase: ''} as Record<string, string>)[videoFormat]
+                                                        ? ({explainer: 'tim-chu-de-explainer.md', watch_talk: 'tim-chu-de-watch-talk.md', pov: 'tim-chu-de-pov.md', showcase: ''} as Record<string, string>)[videoFormat]
                                                         : null;
                                                     const choiceInfo = formatTopicFile !== null
                                                         ? {file: formatTopicFile, exists: formatTopicFile !== '', optionLabel: ''}

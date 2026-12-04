@@ -95,7 +95,7 @@ function formatJson(data: unknown): string {
 
 const server = new McpServer({
   name: 'biong-short-video',
-  version: '2.39.0',
+  version: '2.41.0',
 });
 
 const video3dId = z.number().int().positive();
@@ -165,7 +165,7 @@ server.tool(
     asset_mode: z.enum(['shared', 'free']),
     tts: z.enum(['gemini', 'saydi']),
     render_engine: z.enum(['blender', 'threejs']).optional().describe('Mặc định threejs (HTML beat). blender = MakeHuman + asset CC0 + Cycles, chỉ khi user chọn.'),
-    video_format: z.enum(['story', 'showcase', 'explainer', 'watch_talk']).optional().describe('watch_talk (29/11/2026) = Xem & bàn luận: 2–3 nhân vật xem một nội dung có thật (trend, review, tin công nghệ…) trên tivi / biển quảng cáo / máy chiếu / điện thoại (THREE.SVMedia; ảnh/clip nạp bằng scripts/beat-html/media-library.mjs kèm nguồn + giấy phép + ghi công), bấm dừng rồi tranh luận; narrative_style dialogue-heavy (mặc định) hoặc dialogue, character_style như story, atlas none, topic_group "Trend & review"; docs/short-video/watch-talk-format.md. Mặc định story (kể chuyện nhiều beat). showcase = bảng xếp hạng / so sánh: MỘT beat dài, camera tour lia qua các vùng (bục, nền toà nhà, cờ/logo, nhãn trong cảnh), thường không voice (voice_mode mặc định none), atlas bị ép none, thời lượng beat = thời lượng brief. Hỏi user khi chốt brief nếu video là top N / so sánh / linh thú / món ăn các nước. explainer = giải thích đồ vật / cơ chế ("Vì sao bình gas phát nổ?"): toàn lời kể (narrative_style ép narration), đồ vật là chủ thể (studio sạch, vỏ trong suốt, hạt khí, mức lỏng, nhãn viên thuốc), nhân vật chỉ khi có hành động (character_style default), atlas ép none; bỏ trống thì aspect 16:9, duration_sec 600 như mọi dạng (30/11/2026; trước đó 9:16 + 120 s) (không có HUD trên đầu; persistent_hud mặc định tắt cho mọi video); review kịch bản = người nghe lạnh + kiểm chứng kiến thức. Chọn khi user muốn video giải thích một đồ vật/cơ chế đời thường.'),
+    video_format: z.enum(['story', 'showcase', 'explainer', 'watch_talk', 'pov']).optional().describe('pov (03/12/2026) = Nhập vai: cả video nhìn bằng mắt một nhân vật (người hoặc con vật), thuần góc nhìn thứ nhất, không thẻ lựa chọn (script_options.end_question: có/không câu hỏi cuối video); chỉ engine threejs, camera pov; bỏ trống option = thoại nhiều, nhân vật người thường (default), không viền, cinematic đầy đủ, không hiệu ứng. KHÔNG truyền stick-head cho pov trừ khi user tự nêu. watch_talk (29/11/2026) = Xem & bàn luận: 2–3 nhân vật xem một nội dung có thật (trend, review, tin công nghệ…) trên tivi / biển quảng cáo / máy chiếu / điện thoại (THREE.SVMedia; ảnh/clip nạp bằng scripts/beat-html/media-library.mjs kèm nguồn + giấy phép + ghi công), bấm dừng rồi tranh luận; narrative_style dialogue-heavy (mặc định) hoặc dialogue, character_style như story, atlas none, topic_group "Trend & review"; docs/short-video/watch-talk-format.md. Mặc định story (kể chuyện nhiều beat). showcase = bảng xếp hạng / so sánh: MỘT beat dài, camera tour lia qua các vùng (bục, nền toà nhà, cờ/logo, nhãn trong cảnh), thường không voice (voice_mode mặc định none), atlas bị ép none, thời lượng beat = thời lượng brief. Hỏi user khi chốt brief nếu video là top N / so sánh / linh thú / món ăn các nước. explainer = giải thích đồ vật / cơ chế ("Vì sao bình gas phát nổ?"): toàn lời kể (narrative_style ép narration), đồ vật là chủ thể (studio sạch, vỏ trong suốt, hạt khí, mức lỏng, nhãn viên thuốc), nhân vật chỉ khi có hành động (character_style default), atlas ép none; bỏ trống thì aspect 16:9, duration_sec 600 như mọi dạng (30/11/2026; trước đó 9:16 + 120 s) (không có HUD trên đầu; persistent_hud mặc định tắt cho mọi video); review kịch bản = người nghe lạnh + kiểm chứng kiến thức. Chọn khi user muốn video giải thích một đồ vật/cơ chế đời thường.'),
     script_options: z.object({
       narrative_style: z.enum(['narration', 'mixed', 'dialogue-heavy', 'dialogue']).optional(),
       dialogue_emotion: z.enum(['low', 'medium', 'high']).optional(),
@@ -173,6 +173,7 @@ server.tool(
       explainer_origin: z.enum(['object', 'history']).optional(),
       clarity: z.string().optional().describe('Độ dễ hiểu (chọn một): plain = Nghe một lần là hiểu | age12 = Người 12 tuổi cũng hiểu. Bỏ trống = mặc định theo dạng video.'),
       traits: z.array(z.string()).optional().describe('Đặc tính kịch bản (chọn nhiều): id trong prompts/workflow/video-html/script-options.json (open_loop, everyday_metaphor, tangible_numbers, chunk_breather, viewer_objection, myth_busting, practical_action, contrast_pair, show_with_action — mỗi id có danh sách dạng video áp dụng). Bỏ trống hoặc [] = mặc định theo dạng video (không chọn gì thì dùng mặc định).'),
+      end_question: z.boolean().optional().describe('CHỈ dạng pov: true = lời cuối video là một câu hỏi cho người xem; bỏ trống/false = không có câu hỏi nào. Hỏi user khi chốt brief POV nếu họ chưa nêu.'),
     }).optional().describe('MỌI option kịch bản ở MỘT chỗ (29/11/2026): kiểu lời, biểu cảm thoại, khung + nguồn explainer, độ dễ hiểu, đặc tính. Bỏ trống mục nào = mặc định theo dạng video (sổ script-options.json; MỌI dạng bật open_loop = vòng lặp mở "…và cách số 5 sẽ làm bạn ngạc nhiên"; story: plain, story nhóm kiến thức: age12 + ẩn dụ + số liệu, explainer: age12 + ẩn dụ + số liệu + chia nhỏ + nói hộ thắc mắc, watch_talk: age12 + ẩn dụ + số liệu + nói hộ thắc mắc, showcase: plain + số liệu). Các tham số cũ narrative_style / dialogue_emotion / explainer_arc / explainer_origin vẫn nhận nhưng nên truyền trong đây; khác nhau thì bị từ chối.'),
     explainer_arc: z.enum(['build_up', 'anatomy', 'compare']).optional().describe('Khung kịch bản của video_format explainer (27/11/2026). Bỏ trống = build_up (Dựng dần, MẶC ĐỊNH, không hỏi user): mở bằng "nếu bạn [bản thô nhất] thì bạn đã có X", rồi lặp vòng "nhưng [sự cố] → vì vậy bạn [thêm một bộ phận] → đó chính là [tên]", một mô hình lớn dần qua các beat, chữ pop 1–3 từ ở phía trên khung. anatomy = Giải phẫu đồ vật có sẵn (hook câu hỏi → cơ chế từng lớp → hiểu lầm → việc cần làm), chỉ khi user tự chọn. compare (30/11/2026) = So sánh 2–4 loại của một đồ vật (ưu / nhược): các loại đứng một hàng trong một sân so sánh, nối bằng chuỗi "đổi lại [nhược điểm] → vì vậy người ta làm ra [loại sau]", cú bẻ đập tan hiểu lầm, chốt bằng cây quyết định theo hoàn cảnh + bảng 3D; COMPARE MAP có nguồn; chọn khi chủ đề là so sánh / phân biệt các loại. Thời lượng chỉ là mặc định: kịch bản dài hơn không bị chặn (ước lượng ~40–60 s mỗi loại + 20–30 s; 3 loại ≈ 2,5–3,5 phút) — đề xuất thời lượng theo số loại khi chốt brief, không ép nội dung cho vừa.'),
     explainer_look: z.enum(['toon', 'real']).optional().describe('Look của video_format explainer. Bỏ trống = theo khung: build_up / compare → toon (hoạt hình phẳng có viền, EK.toonify + THREE.SVInk), anatomy → real (PBR chân thực). Chỉ truyền khi user tự nêu.'),
@@ -189,6 +190,10 @@ server.tool(
     autopilot: z.boolean().optional().describe('Bỏ trống (MẶC ĐỊNH từ 29/11/2026) = chế độ điểm dừng: chạy không chờ tới hết kiểm tra chính sách YouTube rồi dừng hỏi bước kế; các bước chuẩn bị (chia beat + giọng → đồ vật → nhân vật → bối cảnh → match-cut → visual) đi tuần tự, dừng hỏi sau mỗi bước (01/12/2026); xong visual mới hỏi "Làm beat 1" / "Autopilot đến hết", sau mỗi beat hỏi "Làm beat tiếp" / "Autopilot đến hết". true = user tự nói chạy tự động đến hết ngay từ đầu (trích autopilot_confirmation). false = user muốn duyệt từng công đoạn. Mọi gate kỹ thuật vẫn chạy.'),
     short_variant: z.boolean().optional().describe('Biến thể Short 9:16 (YouTube Shorts) của video dài: chỉ video story 16:9, thời lượng ≥ 90 s. Bỏ trống = tắt. Hỏi user khi chốt brief (Bật/Tắt). Bật thì sau khi video dài upload xong (autopilot.php finish trả short_variant.next) Agent chọn beat giữ/bỏ (không đổi lời), reviewer độc lập chấm một lần, rồi make-short.mjs ghép short.mp4 9:16 và ghi CMS. Docs: docs/short-video/short-variant.md.'),
     autopilot_confirmation: z.string().trim().min(1).max(4000).optional().describe('Bỏ trống: CMS ghi chỉ dẫn mặc định của workflow. Nếu user tự nói yêu cầu chạy tự động thì trích NGUYÊN VĂN. Dùng thay cho xác nhận từng beat của continue_beat.'),
+    series: z.object({
+      slug: z.string().min(2).max(40),
+      episode: z.string().min(2).max(40),
+    }).optional().describe('Video là một TẬP của series (03/12/2026): config của series tự điền và khoá brief (đừng truyền lại giá trị khác), kịch bản tự ghép hồ sơ + sổ sự kiện. Xem short_video_3d_series.'),
     plan: z.object({
       batch_uid: z.string().min(1).max(80).optional().describe('Đợt gợi ý (short_video_3d_plan save_suggestions).'),
       suggestion: z.number().int().positive().optional().describe('Số n của gợi ý trong đợt.'),
@@ -227,6 +232,7 @@ server.tool(
         action: z.literal('script_options'),
         operation: z.enum(['get', 'save']),
         clarity: z.string().optional().describe('save: plain | age12 | "" (về mặc định)'),
+        end_question: z.boolean().optional(),
         traits: z.array(z.string()).optional().describe('save: danh sách đặc tính đầy đủ sau khi đổi ([] = về mặc định của dạng video)'),
       }).describe('Option kịch bản ở MỘT chỗ (29/11/2026): get = kiểu lời, biểu cảm, khung explainer, độ dễ hiểu, đặc tính đang áp dụng + mặc định + danh sách dùng được cho dạng video; save = đổi độ dễ hiểu / đặc tính (đã có kịch bản thì phải viết lại theo script_prompt và review lại).'),
       z.object({
@@ -392,6 +398,28 @@ server.tool(
 );
 
 server.tool(
+  'short_video_3d_series',
+  'Series video (03/12/2026; docs/short-video/series.md): MỘT hồ sơ là nguồn duy nhất cho nhiều video — config khoá, bible (premise, world_rules, characters, places, objects, script_frame, never), tuyến truyện, bản đồ tập, sổ sự kiện. Tập serial (thuộc arc, đúng thứ tự, được đổi thế giới) hoặc standalone (đăng lúc nào cũng được, không đổi thế giới; after = diễn ra sau tập đó). Luồng: create → short_video_3d_start {series:{slug, episode}} → viết từ script_prompt → script_review store → record sự kiện (tập sau mới được viết). Sự kiện scope series chỉ ghi khi user đồng ý (user_confirmation nguyên văn).',
+  {
+    operation: z.enum(['list', 'get', 'create', 'update', 'context', 'record']),
+    slug: z.string().max(40).optional(),
+    title: z.string().max(200).optional(),
+    config: z.record(z.string(), z.any()).optional().describe('Tham số short_video_3d_start được khoá cho mọi tập, vd. video_format, aspect, duration_sec, language, tts, asset_mode, video_look, character_style, script_options.'),
+    bible: z.record(z.string(), z.any()).optional(),
+    arcs: z.array(z.object({ id: z.string(), title: z.string().optional(), summary: z.string().optional() })).optional(),
+    episodes: z.array(z.object({
+      key: z.string(), title: z.string().optional(), mode: z.enum(['serial', 'standalone']).optional(), arc: z.string().optional(),
+      position: z.number().int().min(1).optional(), after: z.string().optional(), synopsis: z.string().optional(), plants: z.string().optional(),
+    })).optional(),
+    remove_episodes: z.array(z.string()).optional(),
+    episode: z.string().max(40).optional().describe('context | record'),
+    facts: z.array(z.object({ fact: z.string().min(1).max(500), scope: z.enum(['arc', 'series']).optional() })).optional(),
+    user_confirmation: z.string().max(2000).optional(),
+  },
+  async (input) => video3dRequest('series', input)
+);
+
+server.tool(
   'short_video_3d_plan',
   'Gợi ý NHIỀU video + lịch đăng dự kiến (30/11/2026, user quyết định; docs/short-video/video-plan-schedule.md). Luồng: context (lịch, slot trống, tiêu đề gần đây, nhịp đăng) → nghiên cứu MỘT lượt trend + evergreen → save_suggestions (6–12 gợi ý, A trend / B evergreen) → trình bảng đánh số, user chọn nhiều → arrange {batch_uid, picks} (sắp theo độ gấp: hạn publish_by gần nhất trước, rồi tác động cao, công sức thấp — KHÔNG xếp hết trend lên đầu) → short_video_3d_start cho từng gợi ý kèm plan {batch_uid, suggestion} (nhận slot đã sắp) → báo bảng ID / tiêu đề / ngày dự kiến. Lịch chỉ là dự kiến; user tự hoàn thành từng video bằng "/biong-video-html-3d <id> tiếp tục" (resume get).',
   {
@@ -401,7 +429,7 @@ server.tool(
     research: z.string().max(30000).optional().describe('save_suggestions: khối YOUTUBE TREND EVIDENCE + EVERGREEN EVIDENCE (+ CHANNEL EVIDENCE) đã dùng.'),
     suggestions: z.array(z.object({
       topic: z.string().min(1).max(200),
-      video_format: z.enum(['story', 'showcase', 'explainer', 'watch_talk']),
+      video_format: z.enum(['story', 'showcase', 'explainer', 'watch_talk', 'pov']),
       kind: z.enum(['trend', 'evergreen']),
       hook: z.string().max(400).optional(),
       why: z.string().max(1200).optional().describe('Vì sao đáng làm (tín hiệu trend / evergreen, khoảng trống nội dung).'),

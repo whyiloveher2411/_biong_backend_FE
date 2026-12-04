@@ -116,6 +116,7 @@ export const FORMAT_NAMES: Record<string, string> = {
     story: 'Kể chuyện',
     explainer: 'Giải thích',
     watch_talk: 'Xem & bàn luận',
+    pov: 'Nhập vai',
     showcase: 'Xếp hạng',
 };
 

@@ -34,6 +34,7 @@ import WhatshotIcon from '@mui/icons-material/Whatshot';
 import ParkIcon from '@mui/icons-material/Park';
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined';
 import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined';
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import LiveTvOutlinedIcon from '@mui/icons-material/LiveTvOutlined';
 import LeaderboardOutlinedIcon from '@mui/icons-material/LeaderboardOutlined';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
@@ -104,6 +105,7 @@ const FORMAT_STYLE: Record<string, { color: string; Icon: typeof WhatshotIcon }>
     explainer: { color: '#00838f', Icon: LightbulbOutlinedIcon },
     story: { color: '#5d4037', Icon: MenuBookOutlinedIcon },
     watch_talk: { color: '#6a1b9a', Icon: LiveTvOutlinedIcon },
+    pov: { color: '#ad1457', Icon: VisibilityOutlinedIcon },
     showcase: { color: '#37474f', Icon: LeaderboardOutlinedIcon },
 };
 const EXPLAINER_OUTLINE = '#00838f';
