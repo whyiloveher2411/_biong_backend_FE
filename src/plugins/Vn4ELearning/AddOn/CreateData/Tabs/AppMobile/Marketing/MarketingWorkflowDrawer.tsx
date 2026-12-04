@@ -83,6 +83,7 @@ import {
     importShortVideoResources,
     parseShortVideoResourceApiMessage,
 } from 'helpers/marketingShortVideoResourceApi';
+import VideoSeriesLink from './VideoSeries/VideoSeriesLink';
 
 /** Mặc định tần suất style atlas theo nhóm chủ đề (khớp marketing_sv_atlas_density_group_defaults). */
 const ATLAS_DENSITY_GROUP_DEFAULTS: Record<string, 'none' | 'medium' | 'high' | 'all'> = {
@@ -1638,6 +1639,8 @@ export default function MarketingWorkflowDrawer({
                             </Typography>
                         </Box>
                     )}
+
+                    {workflow.key === 'video-html' && Number(shortVideoId) > 0 && <VideoSeriesLink videoId={Number(shortVideoId)} />}
 
                     {workflow.key === 'video-html' && (
                         <Box sx={{mb: 1.5, p: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: 2}}>

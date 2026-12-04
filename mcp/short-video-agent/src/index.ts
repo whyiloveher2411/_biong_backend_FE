@@ -95,7 +95,7 @@ function formatJson(data: unknown): string {
 
 const server = new McpServer({
   name: 'biong-short-video',
-  version: '2.41.0',
+  version: '2.43.0',
 });
 
 const video3dId = z.number().int().positive();
@@ -399,9 +399,13 @@ server.tool(
 
 server.tool(
   'short_video_3d_series',
-  'Series video (03/12/2026; docs/short-video/series.md): MỘT hồ sơ là nguồn duy nhất cho nhiều video — config khoá, bible (premise, world_rules, characters, places, objects, script_frame, never), tuyến truyện, bản đồ tập, sổ sự kiện. Tập serial (thuộc arc, đúng thứ tự, được đổi thế giới) hoặc standalone (đăng lúc nào cũng được, không đổi thế giới; after = diễn ra sau tập đó). Luồng: create → short_video_3d_start {series:{slug, episode}} → viết từ script_prompt → script_review store → record sự kiện (tập sau mới được viết). Sự kiện scope series chỉ ghi khi user đồng ý (user_confirmation nguyên văn).',
+  'Series video (03/12/2026; docs/short-video/series.md): MỘT hồ sơ là nguồn duy nhất cho nhiều video — config khoá, bible (premise, world_rules, characters, places, objects, script_frame, never), tuyến truyện, bản đồ tập, sổ sự kiện. Tập serial (thuộc arc, đúng thứ tự, được đổi thế giới) hoặc standalone (đăng lúc nào cũng được, không đổi thế giới; after = diễn ra sau tập đó). Luồng: create → short_video_3d_start {series:{slug, episode}} → viết từ script_prompt → script_review store → record sự kiện (tập sau mới được viết). Sự kiện scope series chỉ ghi khi user đồng ý (user_confirmation nguyên văn). Asset dùng chung: dựng một lần ở một tập → asset-publish; tập sau ghi đúng id đó trong manifest là nhận sẵn bản mới nhất (ghim); đổi cố ý = asset-publish bản mới, tập cũ giữ bản cũ; beat dùng bản tự dựng lại khác mọi bản bị từ chối series_asset_locked. bible.characters[] {name, speaker, voice} khoá giọng (series_voice_drift). schedule = đổi ngày giữa các tập chưa đăng cho đúng thứ tự tuyến. link {slug, episode, short_video_id} gắn video ĐÃ CÓ vào tập (trả drift nếu cấu hình lệch); unlink {short_video_id} gỡ (xoá sổ sự kiện của tập); of-video {short_video_id} xem video thuộc series nào.',
   {
-    operation: z.enum(['list', 'get', 'create', 'update', 'context', 'record']),
+    operation: z.enum(['list', 'get', 'create', 'update', 'context', 'record', 'asset-publish', 'asset-use', 'schedule', 'link', 'unlink', 'of-video']),
+    short_video_id: z.number().int().positive().optional().describe('asset-publish | asset-use: video thuộc series.'),
+    asset_id: z.string().max(64).optional().describe('asset-publish | asset-use: id hồ sơ trong manifest = mã asset dùng chung của series.'),
+    version: z.number().int().min(1).optional().describe('asset-use: bản muốn ghim (bỏ trống = mới nhất).'),
+    note: z.string().max(500).optional().describe('asset-publish: bản này đổi gì.'),
     slug: z.string().max(40).optional(),
     title: z.string().max(200).optional(),
     config: z.record(z.string(), z.any()).optional().describe('Tham số short_video_3d_start được khoá cho mọi tập, vd. video_format, aspect, duration_sec, language, tts, asset_mode, video_look, character_style, script_options.'),

@@ -10,12 +10,16 @@ import { __ } from 'helpers/i18n'
 import React from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { isVideoPlanDrawerOpen, setVideoPlanDrawerOpen } from 'plugins/Vn4ELearning/AddOn/CreateData/Tabs/AppMobile/Marketing/VideoPlan/videoPlanUrl'
+import { isVideoSeriesDrawerOpen, setVideoSeriesDrawer } from 'plugins/Vn4ELearning/AddOn/CreateData/Tabs/AppMobile/Marketing/VideoSeries/videoSeriesUrl'
 import { ShowPostTypeData } from '.'
 
 export { globalActionsRequestSourceMain } from './globalActionsRequestSource'
 
 // Publish calendar of planned short videos (docs/short-video/video-plan-schedule.md); loaded only on the short video list.
 const MarketingVideoPlanDrawer = React.lazy(() => import('plugins/Vn4ELearning/AddOn/CreateData/Tabs/AppMobile/Marketing/VideoPlan/MarketingVideoPlanDrawer'))
+
+// Series screen (docs/short-video/series.md).
+const MarketingVideoSeriesDrawer = React.lazy(() => import('plugins/Vn4ELearning/AddOn/CreateData/Tabs/AppMobile/Marketing/VideoSeries/MarketingVideoSeriesDrawer'))
 
 const useStyles = makeCSS((theme: Theme) => ({
     root: {
@@ -33,6 +37,8 @@ const Header = ({ data, className, ...rest }: { [key: string]: ANY, data: false 
     const [searchParams, setSearchParams] = useSearchParams();
     const openVideoPlan = data !== false && data.type === 'spacedev_app_short_video' && isVideoPlanDrawerOpen(searchParams);
     const setOpenVideoPlan = (open: boolean) => setSearchParams(setVideoPlanDrawerOpen(searchParams, open), open ? undefined : { replace: true });
+
+    const openVideoSeries = data !== false && data.type === 'spacedev_app_short_video' && isVideoSeriesDrawerOpen(searchParams);
 
     if (data !== false) {
         return (
@@ -85,6 +91,13 @@ const Header = ({ data, className, ...rest }: { [key: string]: ANY, data: false 
                                             : null
                                     }
                                     {
+                                        data.type === 'spacedev_app_short_video' ?
+                                            <Button variant="contained" color="primary" startIcon={<Icon icon="VideoLibraryOutlined" />} onClick={() => setSearchParams(setVideoSeriesDrawer(searchParams, '1'))} sx={{ textTransform: 'none' }}>
+                                                Series
+                                            </Button>
+                                            : null
+                                    }
+                                    {
                                         data.config.links?.map((link, i) => (
                                             <Button variant="contained" color={window.location.pathname.includes(link.url) ? "primary" : "inherit"} component={Link} to={link.url} key={i}>
                                                 {link.title}
@@ -99,6 +112,13 @@ const Header = ({ data, className, ...rest }: { [key: string]: ANY, data: false 
                     openVideoPlan ?
                         <React.Suspense fallback={null}>
                             <MarketingVideoPlanDrawer open={openVideoPlan} onClose={() => setOpenVideoPlan(false)} />
+                        </React.Suspense>
+                        : null
+                }
+                {
+                    openVideoSeries ?
+                        <React.Suspense fallback={null}>
+                            <MarketingVideoSeriesDrawer open={openVideoSeries} onClose={() => setSearchParams(setVideoSeriesDrawer(searchParams, null), { replace: true })} />
                         </React.Suspense>
                         : null
                 }

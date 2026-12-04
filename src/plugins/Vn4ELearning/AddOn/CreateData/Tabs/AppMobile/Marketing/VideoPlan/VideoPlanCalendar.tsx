@@ -46,6 +46,7 @@ import {
     parseShortVideoAgentIdFromSearch,
     parseShortVideoAgentTabFromSearch,
 } from 'helpers/shortVideoAgentVideoDrawerUrl';
+import VideoSeriesLink from '../VideoSeries/VideoSeriesLink';
 import {
     FORMAT_NAMES,
     HEALTH,
@@ -188,6 +189,18 @@ function ProgressLine({ item, size = 'small' }: { item: PlanItem; size?: 'small'
     );
 }
 
+/** "Series title · episode" of a video that belongs to a series. */
+function SeriesLine({ item }: { item: PlanItem }) {
+    if (!item.series) {
+        return null;
+    }
+    return (
+        <Typography variant="caption" component="div" noWrap sx={{ lineHeight: 1.3, fontSize: 11, fontWeight: 700, color: 'primary.main' }}>
+            {`▸ ${item.series.title} · ${item.series.episode}`}
+        </Typography>
+    );
+}
+
 function VideoChip({ item, onOpen }: { item: PlanItem; onOpen: (item: PlanItem) => void }) {
     const h = healthOf(item);
     const p = item.progress ?? {};
@@ -197,6 +210,7 @@ function VideoChip({ item, onOpen }: { item: PlanItem; onOpen: (item: PlanItem) 
             title={(
                 <Box>
                     <div>{`#${item.short_video_id} · ${item.title}`}</div>
+                    {item.series ? <div>{`Series: ${item.series.title} · tập ${item.series.episode} (${item.series.episode_title})`}</div> : null}
                     <div>{[KIND_STYLE[item.kind]?.label, FORMAT_NAMES[item.video_format] ?? item.video_format].filter(Boolean).join(' · ')}</div>
                     <div>{`${h.label} · ${p.pct ?? 0}% · ${p.current_label ?? 'chưa tính tiến độ'}`}</div>
                     <div>Bấm thẻ: tiến độ + context · nút ↗: mở agent video · kéo sang ngày khác để đổi lịch</div>
@@ -221,6 +235,7 @@ function VideoChip({ item, onOpen }: { item: PlanItem; onOpen: (item: PlanItem) 
                 <Typography variant="caption" component="div" noWrap sx={{ fontWeight: 600, lineHeight: 1.3 }}>
                     {`#${item.short_video_id} ${item.title}`}
                 </Typography>
+                <SeriesLine item={item} />
                 <Typography variant="caption" component="div" noWrap color="text.secondary" sx={{ lineHeight: 1.3, fontSize: 11 }}>
                     {`${(item.planned_at ?? '').slice(11, 16)} · ${p.current_label ?? 'chưa tính tiến độ'}${p.done !== undefined ? ` (${p.done}/${p.total})` : ''}`}
                 </Typography>
@@ -321,6 +336,7 @@ function ListView({ items, onOpen }: { items: PlanItem[]; onOpen: (item: PlanIte
                             </TableCell>
                             <TableCell>
                                 <Typography variant="body2">{`#${it.short_video_id} · ${it.title}`}</Typography>
+                                <SeriesLine item={it} />
                                 <Box sx={{ mt: 0.25 }}><MetaBadges item={it} /></Box>
                             </TableCell>
                             <TableCell>
@@ -389,6 +405,7 @@ function DetailDialog({ item, onClose, onChanged }: { item: PlanItem | null; onC
             <DialogContent dividers>
                 <Stack spacing={2}>
                     {error ? <Alert severity="error">{error}</Alert> : null}
+                    <VideoSeriesLink videoId={item.short_video_id} onChanged={onChanged} />
                     {detail?.settings_confirmation?.required && !detail.settings_confirmation.confirmed
                         ? <Alert severity="warning">Cấu hình video chưa được bạn kiểm tra trên CMS — bước đầu tiên khi tiếp tục.</Alert> : null}
                     {detail?.settings_confirmation?.changed_since_confirm

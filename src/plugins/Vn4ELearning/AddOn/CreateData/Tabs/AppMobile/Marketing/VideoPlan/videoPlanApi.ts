@@ -32,6 +32,7 @@ export type PlanItem = {
     progress_at: string | null;
     health: { key: HealthKey; label: string; days_left: number } | null;
     exists?: boolean;
+    series?: { slug: string; title: string; episode: string; episode_title: string } | null;
 };
 
 export type PlanSuggestion = {
