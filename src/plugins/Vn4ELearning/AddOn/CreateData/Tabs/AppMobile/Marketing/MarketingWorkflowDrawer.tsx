@@ -1984,6 +1984,24 @@ export default function MarketingWorkflowDrawer({
                                     Đổi giữa chừng cần dựng lại HTML các beat.
                                 </Typography>
                             )}
+                            {renderEngine === 'threejs' && (
+                                <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
+                                    <Typography variant="subtitle2" sx={{minWidth: 96}}>Tông hình</Typography>
+                                    <ToggleButtonGroup exclusive size="small" color="primary"
+                                        value={effectiveChoiceValues['image-tone'] === 'clear' ? 'clear' : 'default'}
+                                        onChange={(_, value) => { if (value) void handleSelectChoice('image-tone', value); }}
+                                        disabled={Boolean(savingChoice)} aria-label="Tông hình"
+                                        sx={{'& .MuiToggleButton-root': {textTransform: 'none', fontWeight: 600, px: 1.5, py: 0.5}}}>
+                                        <ToggleButton value="default">Như dựng (mặc định)</ToggleButton>
+                                        <ToggleButton value="clear">Trong rõ</ToggleButton>
+                                    </ToggleButtonGroup>
+                                </Stack>
+                            )}
+                            {renderEngine === 'threejs' && (
+                                <Typography variant="caption" sx={{display: 'block', mt: 0.75, color: 'text.secondary'}}>
+                                    Trong rõ: đen thật, ít quầng sáng, bóng tiếp xúc đậm hơn. Áp dụng cho beat có hậu kỳ SVQuality; đổi giữa chừng cần lưu lại HTML các beat.
+                                </Typography>
+                            )}
                             {renderEngine === 'threejs' && !atlasStyle && videoFormat !== 'showcase' && (
                                 <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
                                     <Typography variant="subtitle2" sx={{minWidth: 96}}>Ánh sáng &amp; máy quay</Typography>
