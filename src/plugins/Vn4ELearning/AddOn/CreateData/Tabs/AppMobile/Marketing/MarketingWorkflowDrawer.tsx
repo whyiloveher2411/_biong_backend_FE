@@ -1781,6 +1781,34 @@ export default function MarketingWorkflowDrawer({
                                         </ToggleButtonGroup>
                                     </Stack>
                                 )}
+                                {videoFormat === 'pov' && ([
+                                    {key: 'pov-place-tag', title: 'Nhãn nơi - giờ (trái trên)'},
+                                    {key: 'pov-notice', title: 'Nhãn "Fictional POV Perspective" (phải trên)'},
+                                ].map((tag) => (
+                                    <Stack key={tag.key} direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
+                                        <Typography variant="subtitle2" sx={{minWidth: 96}}>{tag.title}</Typography>
+                                        <ToggleButtonGroup exclusive size="small" color="primary"
+                                            value={effectiveChoiceValues[tag.key] === 'off' ? 'off' : 'on'}
+                                            onChange={(_, value) => { if (value) void handleSelectChoice(tag.key, value); }}
+                                            disabled={Boolean(savingChoice)} aria-label={tag.title}
+                                            sx={{'& .MuiToggleButton-root': {textTransform: 'none', fontWeight: 600, px: 1.5, py: 0.5}}}>
+                                            <ToggleButton value="on">Hiện (mặc định)</ToggleButton>
+                                            <ToggleButton value="off">Ẩn</ToggleButton>
+                                        </ToggleButtonGroup>
+                                        {tag.key === 'pov-place-tag' && effectiveChoiceValues[tag.key] !== 'off' && (
+                                            <TextField size="small" key={effectiveChoiceValues['pov-place-text'] || ''}
+                                                defaultValue={effectiveChoiceValues['pov-place-text'] || ''}
+                                                placeholder="RMS Titanic, North Atlantic | April 14–15, 1912"
+                                                helperText="Dấu | để xuống dòng"
+                                                inputProps={{maxLength: 90, 'aria-label': 'Chữ nơi - giờ'}}
+                                                onBlur={(event) => {
+                                                    const text = event.target.value.trim();
+                                                    if (text !== (effectiveChoiceValues['pov-place-text'] || '')) void handleSelectChoice('pov-place-text', text);
+                                                }}
+                                                sx={{minWidth: 320}}/>
+                                        )}
+                                    </Stack>
+                                )))}
                                 {(videoFormat === 'story' || videoFormat === 'watch_talk' || videoFormat === 'pov') && (
                                     <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
                                         <Typography variant="subtitle2" sx={{minWidth: 96}}>Lời thoại</Typography>

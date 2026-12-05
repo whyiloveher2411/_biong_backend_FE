@@ -5815,6 +5815,7 @@ export default function ShortVideoAgentBeatRegionEditor({
                                             durationSec={beatTimeline.beatDurationSec}
                                             beatId={beatId}
                                             shortVideoId={shortVideoId}
+                                            storyOverlay={state.storyOverlay}
                                         />
                                     ) : (
                                         <WhiteboardBeatTimingPreview

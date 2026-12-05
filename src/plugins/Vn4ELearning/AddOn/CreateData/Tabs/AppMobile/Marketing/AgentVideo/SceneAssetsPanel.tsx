@@ -7,6 +7,7 @@ import ShortVideoModel3dManageDrawer from '../ShortVideoModel3dManageDrawer';
 import Model3dLibraryPickerDrawer from './Model3dLibraryPickerDrawer';
 import {listShortVideoModel3ds, ShortVideoModel3d, CharacterConfig, buildModel3dPreviewUrl, dispatchBeatAssetChanged} from 'helpers/marketingShortVideoModel3dApi';
 import SceneAssetPreviewDialog from './SceneAssetPreviewDialog';
+import SceneLinkMapDialog from './SceneLinkMapDialog';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
 import CottageOutlinedIcon from '@mui/icons-material/CottageOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
@@ -73,6 +74,7 @@ const startTransition: (callback: () => void) => void = (
 
 /** One row per reusable asset. Background polling observes saves made in the headless overlay. */
 export default function SceneAssetsPanel({shortVideoId}: Props) {
+    const [linkMapOpen,setLinkMapOpen]=React.useState(false);
     const [designAsset, setDesignAsset] = React.useState<SceneAsset | null>(null);
     const [wardrobeAsset,setWardrobeAsset]=React.useState<SceneAsset | null>(null);
     const [wardrobeConfig,setWardrobeConfig]=React.useState<CharacterConfig>({});
@@ -321,6 +323,7 @@ export default function SceneAssetsPanel({shortVideoId}: Props) {
         <Stack direction="row" gap={1} flexWrap="wrap">
             <Button size="small" sx={compactButtonSx} variant="outlined" disabled={locked} onClick={()=>void pickCharacter(null)}>Thêm nhân vật thư viện</Button>
             <Button size="small" sx={compactButtonSx} onClick={()=>setLibraryOpen(true)}>Thư viện & trang phục</Button>
+            <Button size="small" sx={compactButtonSx} variant="outlined" onClick={()=>setLinkMapOpen(true)}>Bản đồ liên kết</Button>
             <Button size="small" sx={compactButtonSx} disabled={locked} onClick={() => {setImportText(assets.length ? sceneAssetsManifest(registry) : ''); importRevision.current = registry.revision || ''; setImportOpen(true);}}>Nhập / sửa danh sách JSON</Button>
         </Stack>
         <Typography variant="caption" color="text.secondary">Bấm hình đại diện để xem preview; bấm biểu tượng bút để sửa hồ sơ và HTML trực tiếp. Chọn DeepSeek hoặc Claude bên dưới để tạo HTML qua queue.</Typography>
@@ -489,6 +492,7 @@ export default function SceneAssetsPanel({shortVideoId}: Props) {
         </Dialog>
         {designAsset && (<CharacterDesignDialog key={`${shortVideoId}:${designAsset.id}`} shortVideoId={shortVideoId} asset={designAsset} busy={!!busy}
                 onClose={()=>setDesignAsset(null)} onSave={async data=>!!(await run('design:'+designAsset.id, 'character_design', data))}/>)}
+        <SceneLinkMapDialog shortVideoId={shortVideoId} open={linkMapOpen} onClose={()=>setLinkMapOpen(false)}/>
         <SceneAssetPreviewDialog shortVideoId={shortVideoId} asset={preview} defaultProvider={provider} onClose={() => setPreview(null)} onRegistryChange={applyRegistry} previewTitle={`Preview ${preview?.name || ''}`}/>
     </Stack>;
 }

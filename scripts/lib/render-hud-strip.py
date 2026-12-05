@@ -113,6 +113,7 @@ def main() -> int:
     for s in slots:
         rows_per_anchor[s.get("anchor", "top-left")] = rows_per_anchor.get(s.get("anchor", "top-left"), 0) + 1
     band_h = margin_y + max(rows_per_anchor.values()) * (row_h + gap) + int(12 * unit)
+    band_h = max(band_h, margin_y + int(140 * min(width, height) / 1080.0))
     band_h += band_h % 2
 
     # Mốc đổi trạng thái: key, mẫu trong tween, biên hidden.
@@ -133,7 +134,76 @@ def main() -> int:
     temp_dir = tempfile.mkdtemp(prefix="hud-strip-")
     cache: dict[str, str] = {}
 
-    def render(state_key: tuple, values: list) -> str:
+    # Badge = fixed tag (POV place/date and fiction notice): own dark box, text as written, never hidden.
+    badge_unit = min(width, height) / 1080.0
+    font_badge = ImageFont.truetype(args.font_bold, max(14, int(round(27 * badge_unit))))
+
+    # Look of the POV tags, designed per video (slot["design"]): engraved plate, paper card or accent line.
+    sup = "/System/Library/Fonts/Supplemental/"
+
+    def font(names, size, fallback=args.font_bold):
+        for name, index in names:
+            if os.path.isfile(sup + name):
+                return ImageFont.truetype(sup + name, size, index=index)
+        return ImageFont.truetype(fallback, size)
+
+    def badge_fonts(preset):
+        big, small = max(14, int(round(31 * badge_unit))), max(12, int(round(23 * badge_unit)))
+        latin = locale.startswith("en")
+        if preset == "engraved":
+            head = font([("Copperplate.ttc", 1)] if latin else [("Georgia Bold.ttf", 0)], big)
+            return head, font([("Baskerville.ttc", 2)] if latin else [("Georgia Italic.ttf", 0)], int(small * 1.08))
+        if preset == "paper":
+            return font([("Courier New Bold.ttf", 0)], big), font([("Courier New.ttf", 0)], small)
+        return font_badge, ImageFont.truetype(args.font_bold, small)
+
+    def draw_badge(img, slot, value):
+        texts = [t.strip() for t in str(value or "").split("|") if t.strip()]
+        if not texts:
+            return
+        design = slot.get("design") or {}
+        preset = design.get("preset") or "line"
+        bg, fg, accent = (design.get("bg") or "#000000"), (design.get("fg") or "#FFFFFF"), (design.get("accent") or "#E8B45A")
+        head, sub = badge_fonts(preset)
+        right = slot.get("anchor") == "top-right"
+        if right:
+            head = sub
+        fonts = [head] + [sub] * (len(texts) - 1)
+        heights = [int(f.size * 1.34) for f in fonts]
+        pad_x, pad_y = int(24 * badge_unit), int(13 * badge_unit)
+        layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        draw = ImageDraw.Draw(layer)
+        box_w = int(max(draw.textlength(t, font=f) for t, f in zip(texts, fonts))) + 2 * pad_x
+        box_h = sum(heights) + 2 * pad_y
+        x = width - margin_x - box_w if right else margin_x
+        y = margin_y
+        px = max(1, int(round(2 * badge_unit)))
+        if preset == "engraved":
+            draw.rectangle((x, y, x + box_w, y + box_h), fill=hex_rgba(bg, 190), outline=hex_rgba(accent, 255), width=px)
+            inset = px * 3
+            draw.rectangle((x + inset, y + inset, x + box_w - inset, y + box_h - inset), outline=hex_rgba(accent, 120), width=max(1, px // 2))
+        elif preset == "paper":
+            draw.rectangle((x + px * 3, y + px * 3, x + box_w + px * 3, y + box_h + px * 3), fill=(0, 0, 0, 90))
+            draw.rectangle((x, y, x + box_w, y + box_h), fill=hex_rgba(bg, 240))
+            draw.rectangle((x, y, x + box_w, y + px * 3), fill=hex_rgba(accent, 255))
+        else:
+            for i in range(box_w):
+                f = (i / box_w) if right else (1 - i / box_w)
+                draw.line((x + i, y, x + i, y + box_h), fill=hex_rgba(bg, int(40 + 120 * f)))
+            bar = x + box_w - px * 2 if right else x
+            draw.rectangle((bar, y, bar + px * 2, y + box_h), fill=hex_rgba(accent, 255))
+        cy = y + pad_y
+        for i, (text, f, h) in enumerate(zip(texts, fonts, heights)):
+            w = draw.textlength(text, font=f)
+            tx = x + (box_w - w) / 2 if preset == "engraved" else (x + box_w - pad_x - w if right else x + pad_x)
+            color = accent if (i > 0 or (right and preset == "engraved")) and preset != "paper" else fg
+            draw.text((tx, cy + h / 2), text, font=f, fill=hex_rgba(color, 255), anchor="lm")
+            cy += h
+        img.alpha_composite(layer)
+
+    has_badge = any(s.get("style") == "badge" for s in slots)
+
+    def render(state_key: tuple, values: list, hidden_now: bool = False) -> str:
         key = json.dumps(state_key, ensure_ascii=False)
         if key in cache:
             return cache[key]
@@ -143,7 +213,13 @@ def main() -> int:
             sdraw = ImageDraw.Draw(shadow)
             texts = []
             counters: dict[str, int] = {}
+            badges = []
             for slot, value in zip(slots, values):
+                if slot.get("style") == "badge":
+                    badges.append((slot, value))
+                    continue
+                if hidden_now:
+                    continue
                 anchor = slot.get("anchor", "top-left")
                 row = counters.get(anchor, 0)
                 counters[anchor] = row + 1
@@ -167,6 +243,8 @@ def main() -> int:
             draw = ImageDraw.Draw(img)
             for x, y, text, font, color in texts:
                 draw.text((x, y), text, font=font, fill=color, stroke_width=max(1, int(1.5 * unit)), stroke_fill=(0, 0, 0, 110))
+            for slot, value in badges:
+                draw_badge(img, slot, value)
         out = os.path.join(temp_dir, f"hud_{len(cache)}.png")
         img.save(out, "PNG")
         cache[key] = out
@@ -180,7 +258,8 @@ def main() -> int:
         mid = a + 1e-4
         is_hidden = any(h0 <= mid < h1 for h0, h1 in hidden)
         if is_hidden:
-            png = render(("hidden",), None)
+            current = [slot_value(x, keys_by_slot[x["id"]], a)[0] for x in slots]
+            png = render(("hidden",) + tuple(str(v) for v in current), current if has_badge else None, True)
         else:
             values = []
             for slot in slots:

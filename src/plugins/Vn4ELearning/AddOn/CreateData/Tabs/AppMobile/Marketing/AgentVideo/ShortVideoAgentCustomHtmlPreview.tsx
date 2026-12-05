@@ -15,6 +15,7 @@ import {
     setModelAudioPlayback,
     useModel3dBeatAssetRevision,
 } from './agentVideoCustomHtmlPreview';
+import StoryOverlay, { type StoryOverlayData } from './StoryOverlay';
 import ShortVideoAgentAvatarPipOverlay from './ShortVideoAgentAvatarPipOverlay';
 import type { AvatarPipAnchor } from './agentVideoApi';
 import type { BeatImageEntry } from './agentVideoBeatMap';
@@ -34,6 +35,7 @@ type Props = {
     clipAspect?: ClipAspect;
     /** Short video id — cần khi beat dùng model 3D (asset config same-origin). */
     shortVideoId?: number;
+    storyOverlay?: StoryOverlayData | null;
 };
 
 const EMPTY_HTML = '<html><body style="margin:0;background:#111;color:#666;display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif">Chưa có HTML beat</body></html>';
@@ -52,6 +54,7 @@ export default function ShortVideoAgentCustomHtmlPreview({
     showKaraoke = true,
     clipAspect = '9:16',
     shortVideoId = 0,
+    storyOverlay,
 }: Props) {
     const containerRef = React.useRef<HTMLDivElement | null>(null);
     const iframeRef = React.useRef<HTMLIFrameElement | null>(null);
@@ -268,6 +271,7 @@ export default function ShortVideoAgentCustomHtmlPreview({
                         >
                             {imagePreview}
                         </Box>
+                        {storyOverlay && activeBeat ? <StoryOverlay data={storyOverlay} sections={beatMap?.sections || []} time={localTimeSec}/> : null}
                 </Box>
             </Box>
             <Box

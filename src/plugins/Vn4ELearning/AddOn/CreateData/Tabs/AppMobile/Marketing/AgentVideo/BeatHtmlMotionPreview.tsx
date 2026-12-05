@@ -9,6 +9,7 @@ import {
     setModelAudioPlayback,
     useModel3dBeatAssetRevision,
 } from './agentVideoCustomHtmlPreview';
+import StoryOverlay, { type StoryOverlayData } from './StoryOverlay';
 
 type Props = {
     /** HTML motion của beat (full document). */
@@ -29,6 +30,8 @@ type Props = {
     inWholePreview?: boolean;
     /** Vị trí beat trong video: beat lẻ chạy ở origin loopback thứ ba (tiến trình riêng), xem isolatedBeatFrameOrigin. */
     frameSlot?: number;
+    /** Lớp chữ xuyên suốt / nhãn POV khi xem MỘT beat (preview toàn video tự vẽ lớp này). */
+    storyOverlay?: StoryOverlayData | null;
 };
 
 // Preview-only speed flag, injected at the top of <head> so it is set before the beat builds its scene. While the CMS
@@ -179,7 +182,7 @@ export function detectAuthoredSize(html: string): { w: number; h: number } | nul
  * (`timeSec`). Đặt TRONG khung geometry của editor nên zoom/pan + kéo timeline
  * (playhead) đều áp dụng lên preview.
  */
-export default function BeatHtmlMotionPreview({ html, timeSec, durationSec, beatId, shortVideoId = 0, playing=false, onReady, publicAssets, inWholePreview = false, frameSlot = 0 }: Props) {
+export default function BeatHtmlMotionPreview({ html, timeSec, durationSec, beatId, shortVideoId = 0, playing=false, onReady, publicAssets, inWholePreview = false, frameSlot = 0, storyOverlay }: Props) {
     const coveredByWholePreview = useWholePreviewCovering(shortVideoId, !inWholePreview && !publicAssets && shortVideoId > 0);
     const containerRef = React.useRef<HTMLDivElement | null>(null);
     const iframeRef = React.useRef<HTMLIFrameElement | null>(null);
@@ -402,6 +405,9 @@ export default function BeatHtmlMotionPreview({ html, timeSec, durationSec, beat
                     pointerEvents: 'none',
                 }}
             />}
+            {storyOverlay && !coveredByWholePreview ? <Box sx={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: authored ? authored.w * fitScale : '100%', height: authored ? authored.h * fitScale : '100%', pointerEvents: 'none' }}>
+                <StoryOverlay data={storyOverlay} sections={[{ id: beatId || 'beat_1', startSec: 0, endSec: durationSec } as never]} time={Math.min(timeSec, Math.max(0, durationSec - 0.01))} />
+            </Box> : null}
         </Box>
     );
 }

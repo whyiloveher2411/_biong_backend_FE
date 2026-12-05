@@ -881,6 +881,7 @@ function ShortVideoAgentVideoSession({
                                         videoRef={videoRef}
                                         clipAspect={state.agentClipAspect}
                                         shortVideoId={shortVideoId}
+                                        storyOverlay={state.storyOverlay}
                                     />
                                 </Box>
                                 <Box
