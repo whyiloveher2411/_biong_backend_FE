@@ -47,6 +47,8 @@ import {
     parseShortVideoAgentTabFromSearch,
 } from 'helpers/shortVideoAgentVideoDrawerUrl';
 import VideoSeriesLink from '../VideoSeries/VideoSeriesLink';
+import VideoLibraryOutlinedIcon from '@mui/icons-material/VideoLibraryOutlined';
+import { isVideoSeriesDrawerOpen, setVideoSeriesDrawer } from '../VideoSeries/videoSeriesUrl';
 import {
     FORMAT_NAMES,
     HEALTH,
@@ -65,6 +67,7 @@ import {
     type PlanDetail,
     type PlanItem,
     type PlanSettings,
+    type UnscheduledVideo,
 } from './videoPlanApi';
 
 const STALE_MS = 15 * 60 * 1000;
@@ -306,6 +309,60 @@ function MonthView({ anchor, data, onOpen, onDrop }: {
                     })}
                 </Box>
             ))}
+        </Box>
+    );
+}
+
+/**
+ * Videos that are not on the calendar, kept in the bottom right corner: click to open, drag one onto a day to schedule it.
+ * Stays in view while the month grid scrolls (zero-height sticky anchor, so it takes no room in the layout).
+ */
+function UnscheduledTray({ videos }: { videos: UnscheduledVideo[] }) {
+    const [open, setOpen] = React.useState(false);
+    const [query, setQuery] = React.useState('');
+    if (videos.length === 0) {
+        return null;
+    }
+    const q = query.trim().toLowerCase();
+    const shown = q ? videos.filter((v) => `#${v.short_video_id} ${v.title}`.toLowerCase().includes(q)) : videos;
+    return (
+        <Box sx={{ position: 'sticky', bottom: 12, height: 0, zIndex: 5 }}>
+            <Box sx={{ position: 'absolute', right: 8, bottom: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 0.75 }}>
+                {open ? (
+                    <Box sx={{ width: 300, maxHeight: '45vh', display: 'flex', flexDirection: 'column', bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 1, boxShadow: 6 }}>
+                        <Box sx={{ p: 1, borderBottom: 1, borderColor: 'divider' }}>
+                            <Typography variant="caption" component="div" color="text.secondary" sx={{ mb: 0.5 }}>Kéo video vào ngày muốn đăng</Typography>
+                            <TextField size="small" fullWidth placeholder="Tìm theo tên hoặc số" value={query} onChange={(e) => setQuery(e.target.value)} />
+                        </Box>
+                        <Box sx={{ overflowY: 'auto', p: 0.75 }}>
+                            {shown.map((v) => (
+                                <Box
+                                    key={v.short_video_id}
+                                    draggable
+                                    onDragStart={(e: React.DragEvent) => { e.dataTransfer.setData('text/plain', String(v.short_video_id)); e.dataTransfer.effectAllowed = 'move'; }}
+                                    sx={{ cursor: 'grab', borderRadius: 1, border: 1, borderColor: 'divider', px: 0.75, py: 0.5, mb: 0.5, '&:hover': { boxShadow: 1 } }}
+                                >
+                                    <Stack direction="row" alignItems="center" spacing={0.5}>
+                                        <FormatBadge format={v.video_format} />
+                                        {v.published ? <Chip size="small" label={HEALTH.published.label} sx={{ height: 16, fontSize: 10.5, bgcolor: HEALTH.published.bg, color: HEALTH.published.color }} /> : null}
+                                        <OpenAgentButton videoId={v.short_video_id} />
+                                    </Stack>
+                                    <Typography variant="caption" component="div" sx={{ fontWeight: 600, lineHeight: 1.3 }}>{`#${v.short_video_id} ${v.title}`}</Typography>
+                                    {v.series ? (
+                                        <Typography variant="caption" component="div" noWrap color="primary" sx={{ fontSize: 11, fontWeight: 700 }}>
+                                            {`▸ ${v.series.title} · ${v.series.episode}`}
+                                        </Typography>
+                                    ) : null}
+                                </Box>
+                            ))}
+                            {shown.length === 0 ? <Typography variant="caption" color="text.secondary">Không có video khớp.</Typography> : null}
+                        </Box>
+                    </Box>
+                ) : null}
+                <Button variant="contained" size="small" sx={{ textTransform: 'none', boxShadow: 4 }} onClick={() => setOpen((o) => !o)}>
+                    {`Chưa lên lịch · ${videos.length}${open ? ' ▾' : ' ▴'}`}
+                </Button>
+            </Box>
         </Box>
     );
 }
@@ -590,6 +647,8 @@ type Props = {
     agentDrawer?: 'own' | 'host';
 };
 
+const MarketingVideoSeriesDrawer = React.lazy(() => import('../VideoSeries/MarketingVideoSeriesDrawer'));
+
 /**
  * The publish calendar of planned videos — ONE component shared by the drawer (button "Lịch video" on the short video list)
  * and the full page (Tools → "Lịch video (trang riêng)"). docs/short-video/video-plan-schedule.md
@@ -614,6 +673,8 @@ export default function VideoPlanCalendar({ active = true, agentDrawer = 'own' }
         setSearchParams(clearShortVideoAgentSearchParams(searchParams), { replace: true });
     }, [searchParams, setSearchParams]);
     const refreshedRef = React.useRef(new Set<number>());
+    // Series screen (?video_series): in 'host' mode the short video list already renders it from the same URL param.
+    const seriesOpen = isVideoSeriesDrawerOpen(searchParams);
 
     const range = React.useMemo(() => {
         const weeks = monthGrid(anchor);
@@ -623,6 +684,13 @@ export default function VideoPlanCalendar({ active = true, agentDrawer = 'own' }
     }, [anchor, view]);
 
     const reload = React.useCallback(() => setNonce((n) => n + 1), []);
+
+    // Series screen closed: episodes may have been linked or rescheduled there.
+    const prevSeriesRef = React.useRef(seriesOpen);
+    React.useEffect(() => {
+        if (prevSeriesRef.current && !seriesOpen) reload();
+        prevSeriesRef.current = seriesOpen;
+    }, [seriesOpen, reload]);
 
     // The agent video was closed (URL param gone): progress may have changed there, read the calendar again.
     const prevAgentRef = React.useRef(agentVideoId);
@@ -687,7 +755,7 @@ export default function VideoPlanCalendar({ active = true, agentDrawer = 'own' }
         <OpenAgentContext.Provider value={openAgent}>
             <Stack spacing={2} sx={{ py: 2 }}>
                 <Alert severity="info" sx={{ py: 0 }}>
-                    Lịch <b>dự kiến</b>: ngày đăng là kế hoạch, bạn chủ động thời gian hoàn thành. Kéo thả video sang ngày khác để đổi lịch; bấm vào video để xem tiến độ, context agent đã lưu và lệnh tiếp tục.
+                    Lịch <b>dự kiến</b>: ngày đăng là kế hoạch, bạn chủ động thời gian hoàn thành. Kéo thả video sang ngày khác để đổi lịch; video chưa lên lịch nằm ở góc dưới bên phải; bấm vào video để xem tiến độ, context agent đã lưu và lệnh tiếp tục.
                 </Alert>
                 <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
                     <IconButton size="small" onClick={() => shift(-1)}><ChevronLeftIcon /></IconButton>
@@ -705,6 +773,10 @@ export default function VideoPlanCalendar({ active = true, agentDrawer = 'own' }
                         <Chip key={k} size="small" label={`${HEALTH[k].label}${counts[k] ? ` · ${counts[k]}` : ''}`}
                             sx={{ bgcolor: HEALTH[k].bg, color: HEALTH[k].color, fontWeight: 600 }} />
                     ))}
+                    <Button size="small" variant="outlined" startIcon={<VideoLibraryOutlinedIcon fontSize="small" />} sx={{ textTransform: 'none' }}
+                        onClick={() => setSearchParams(setVideoSeriesDrawer(searchParams, '1'))}>
+                        Series
+                    </Button>
                     <Button size="small" startIcon={<RefreshIcon fontSize="small" />} disabled={loading} sx={{ textTransform: 'none' }}
                         onClick={() => { refreshedRef.current.clear(); setData((d) => (d ? { ...d, items: d.items.map((x) => ({ ...x, progress_at: null })) } : d)); }}>
                         Cập nhật tiến độ
@@ -731,10 +803,16 @@ export default function VideoPlanCalendar({ active = true, agentDrawer = 'own' }
                 {data ? (view === 'month'
                     ? <MonthView anchor={anchor} data={data} onOpen={setSelected} onDrop={move} />
                     : <ListView items={data.items} onOpen={setSelected} />) : null}
+                {data && view === 'month' ? <UnscheduledTray videos={data.unscheduled ?? []} /> : null}
                 {data ? <SettingsBox settings={data.settings} onSaved={reload} /> : null}
                 {data ? <Batches batches={data.batches} /> : null}
             </Stack>
             <DetailDialog item={selected} onClose={() => setSelected(null)} onChanged={reload} />
+            {agentDrawer === 'own' && seriesOpen ? (
+                <React.Suspense fallback={null}>
+                    <MarketingVideoSeriesDrawer open onClose={() => setSearchParams(setVideoSeriesDrawer(searchParams, null), { replace: true })} />
+                </React.Suspense>
+            ) : null}
             {agentDrawer === 'own' && agentVideoId ? (
                 <ShortVideoAgentAudioDrawer
                     open

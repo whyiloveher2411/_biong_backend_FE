@@ -59,7 +59,16 @@ export type PlanBatch = { uid: string; title: string; created_at: string; sugges
 
 export type PlanSettings = { weekdays: number[]; time: string; lead_days: number };
 
+export type UnscheduledVideo = {
+    short_video_id: number;
+    title: string;
+    video_format: string;
+    published: boolean;
+    series?: PlanItem['series'];
+};
+
 export type PlanCalendar = {
+    unscheduled?: UnscheduledVideo[];
     from: string;
     to: string;
     today: string;
