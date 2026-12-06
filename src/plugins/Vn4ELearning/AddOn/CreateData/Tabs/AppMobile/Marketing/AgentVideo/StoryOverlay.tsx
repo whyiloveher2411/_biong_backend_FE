@@ -75,12 +75,12 @@ function PlaceTag({ slot, text, latin }: { slot: StoryOverlayHudSlot; text: stri
     if (!lines.length) return null;
     const headFont = preset === 'engraved' ? (latin ? 'Copperplate, Georgia, serif' : 'Georgia, serif') : preset === 'paper' ? '"Courier New", monospace' : '"Be Vietnam Pro", sans-serif';
     const subFont = preset === 'engraved' ? (latin ? 'Baskerville, Georgia, serif' : 'Georgia, serif') : headFont;
-    const box = preset === 'engraved'
+    const box: Record<string, string> = preset === 'engraved'
         ? { bgcolor: `${bg}BF`, border: `0.2cqmin solid ${accent}`, outline: `0.1cqmin solid ${accent}77`, outlineOffset: '-0.8cqmin', textAlign: 'center' }
         : preset === 'paper'
             ? { bgcolor: bg, borderTop: `0.6cqmin solid ${accent}`, boxShadow: '0.5cqmin 0.5cqmin 0 rgba(0,0,0,.35)' }
             : { background: `linear-gradient(${right ? 270 : 90}deg, ${bg}A0, ${bg}28)`, [right ? 'borderRight' : 'borderLeft']: `0.4cqmin solid ${accent}` };
-    return <Box sx={{ ...box, px: '2.2cqmin', py: '1.2cqmin', whiteSpace: 'nowrap', textShadow: 'none', alignSelf: right ? 'flex-end' : 'flex-start' }}>
+    return <Box sx={{ ...(box as object), px: '2.2cqmin', py: '1.2cqmin', whiteSpace: 'nowrap', textShadow: 'none', alignSelf: right ? 'flex-end' : 'flex-start' }}>
         {lines.map((line, i) => {
             const small = i > 0 || right;
             return <Box key={line} sx={{ fontFamily: small ? subFont : headFont, fontSize: small ? '2.2cqmin' : '2.9cqmin', lineHeight: 1.34, fontWeight: small ? 400 : 700, fontStyle: preset === 'engraved' && small ? 'italic' : 'normal', color: preset !== 'paper' && (i > 0 || (right && preset === 'engraved')) ? accent : fg }}>{line}</Box>;
