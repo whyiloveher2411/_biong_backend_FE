@@ -1045,6 +1045,19 @@ export default function WhiteboardRegionTimeline({
             : null;
 
     // Copy JSON timeline từ SERVER (override đã lưu → scene payload engine render).
+    const [scriptCopied, setScriptCopied] = React.useState(false);
+    const beatScriptText = React.useMemo(() => (
+        beatWords.length > 0
+            ? beatWords.map((w) => String(w.text || '').trim()).filter(Boolean).join(' ')
+            : beatContent.trim()
+    ), [beatWords, beatContent]);
+    const copyBeatScript = () => {
+        if (!beatScriptText || !navigator.clipboard?.writeText) return;
+        void navigator.clipboard.writeText(beatScriptText).then(() => {
+            setScriptCopied(true);
+            window.setTimeout(() => setScriptCopied(false), 2000);
+        }).catch(() => setScriptCopied(false));
+    };
     const copyTimelineJson = async () => {
         if (copying) return;
         const writeClipboard = (json: string) => {
@@ -1423,6 +1436,19 @@ export default function WhiteboardRegionTimeline({
                                     </IconButton>
                                 </Tooltip>
                             ) : null}
+                            <Tooltip title={scriptCopied ? 'Đã copy kịch bản beat!' : 'Copy kịch bản (audio script) của beat'}>
+                                <span>
+                                    <Button
+                                        size="small"
+                                        onClick={copyBeatScript}
+                                        disabled={!beatScriptText}
+                                        startIcon={<ContentCopyIcon sx={{ fontSize: 14 }} />}
+                                        sx={{ minWidth: 0, px: 0.75, py: 0, fontSize: 11, textTransform: 'none', color: scriptCopied ? 'success.main' : 'inherit' }}
+                                    >
+                                        {scriptCopied ? 'Đã copy' : 'Script'}
+                                    </Button>
+                                </span>
+                            </Tooltip>
                             {timelineViewMode !== 'group' ? (
                                 <Tooltip title={
                                     copied

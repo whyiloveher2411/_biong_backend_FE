@@ -1,5 +1,6 @@
 import React from 'react';
 import {Alert, Box, Button, CircularProgress, Stack, Typography} from '@mui/material';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import type {PlayerRef} from '@remotion/player';
 import type {ShortVideoRenderManifest} from 'helpers/shortVideoRenderManifest';
 import {ShortVideoRemotionPreview, ShortVideoRemotionTimelineBar} from '../ShortVideoRemotionPlayer';
@@ -8,6 +9,11 @@ import {storyV2Request} from './agentVideoApi';
 type Props = {shortVideoId: number; beatId?: string; defaultWhole?: boolean; revision?: string; audioOnly?: boolean; onTime?: (seconds: number, playing: boolean) => void};
 type SpeechLine = NonNullable<ShortVideoRenderManifest['speech_clips']>[number] & {text?: string; speaker_name?: string; beat_id?: string};
 type PreviewManifest = ShortVideoRenderManifest & {pending_utterances?: string[]};
+const lineText = (line: SpeechLine) => `${line.kind === 'narration' ? '' : `${line.speaker_name || line.speaker_id}: `}${line.text || ''}`.trim();
+const copyText = async (text: string, setNote: (v: string) => void) => {
+    try {await navigator.clipboard.writeText(text); setNote('Đã copy');} catch {setNote('Không copy được');}
+    window.setTimeout(() => setNote(''), 2000);
+};
 const clock = (time: number) => `${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}`;
 export default function StoryV2Preview({shortVideoId, beatId, defaultWhole = false, revision = '', audioOnly = false, onTime}: Props) {
     const [whole, setWhole] = React.useState(defaultWhole || !beatId);
@@ -15,6 +21,7 @@ export default function StoryV2Preview({shortVideoId, beatId, defaultWhole = fal
     const [error, setError] = React.useState(''); const [loading, setLoading] = React.useState(false);
     const [refresh, setRefresh] = React.useState(0);
     const [activeLineId, setActiveLineId] = React.useState('');
+    const [copyNote, setCopyNote] = React.useState('');
     const activeLineRef = React.useRef('');
     const playerRef = React.useRef<PlayerRef | null>(null);
     const [player, setPlayer] = React.useState<PlayerRef | null>(null);
@@ -71,12 +78,22 @@ export default function StoryV2Preview({shortVideoId, beatId, defaultWhole = fal
                 <ShortVideoRemotionPreview key={`${shortVideoId}-${whole ? 'whole' : beatId}-${refresh}`} manifest={playback} playerRef={playerRef} onPlayerReady={setPlayer} />
             </Box>
             <ShortVideoRemotionTimelineBar manifest={playback} playerRef={playerRef} playerInstance={player} />
-            <Typography variant="subtitle2">Lời dẫn và thoại · ai nói gì</Typography>
+            <Stack direction="row" spacing={1} alignItems="center">
+                <Typography variant="subtitle2">Lời dẫn và thoại · ai nói gì</Typography>
+                {manifest?.speech_clips?.length ? <Button size="small" startIcon={<ContentCopyIcon fontSize="small" />} onClick={() => {
+                    const lines = manifest.speech_clips as SpeechLine[];
+                    const text = whole && !beatId
+                        ? lines.map(lineText).join('\n')
+                        : lines.filter((line) => whole || !line.beat_id || line.beat_id === beatId).map(lineText).join('\n');
+                    void copyText(text, setCopyNote);
+                }}>{copyNote || (beatId && !whole ? 'Copy kịch bản beat' : 'Copy kịch bản')}</Button> : null}
+            </Stack>
             {!manifest?.speech_clips?.length ? <Typography variant="body2">Beat này không có lời đọc; chỉ có hình, chữ hoặc SFX.</Typography> : <Box role="list" aria-label="Danh sách lời dẫn và thoại" sx={{maxHeight: 280, overflowY: 'auto', border: 1, borderColor: 'divider', borderRadius: 1}}>
                 {(manifest.speech_clips as SpeechLine[]).map((line) => <Box role="listitem" key={line.id} aria-current={activeLineId === line.id ? 'true' : undefined} sx={{p: 1.25, borderBottom: 1, borderColor: 'divider', borderLeft: 3, borderLeftColor: activeLineId === line.id ? 'primary.main' : 'transparent', bgcolor: activeLineId === line.id ? 'action.selected' : 'background.paper'}}>
                     <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
                         <Typography variant="subtitle2">{line.kind === 'narration' ? `Người dẫn · ${line.speaker_name || line.speaker_id}` : (line.speaker_name || line.speaker_id)}</Typography>
                         <Typography variant="caption">{line.kind === 'narration' ? 'Lời dẫn' : 'Thoại nhân vật'} · {line.beat_id || beatId || ''} · {clock(line.start_sec)}–{clock(line.start_sec + line.duration_sec)}</Typography>
+                        <Button size="small" startIcon={<ContentCopyIcon fontSize="small" />} onClick={() => {void copyText(lineText(line), setCopyNote);}}>Copy</Button>
                         {line.audio_url ? <Button size="small" disabled={!player} onClick={() => {player?.seekTo(Math.floor(line.start_sec * playback.fps)); player?.play();}}>Nghe từ câu này</Button> : <Typography variant="caption" color="warning.main">Chưa có audio</Typography>}
                     </Stack>
                     <Typography variant="body2" sx={{whiteSpace: 'pre-wrap', overflowWrap: 'anywhere'}}>{line.text || 'Chưa có nội dung câu trong dữ liệu preview.'}</Typography>
