@@ -95,7 +95,7 @@ function formatJson(data: unknown): string {
 
 const server = new McpServer({
   name: 'biong-short-video',
-  version: '2.44.0',
+  version: '2.45.0',
 });
 
 const video3dId = z.number().int().positive();
@@ -244,7 +244,7 @@ server.tool(
       z.object({
         action: z.literal('resume'),
         operation: z.enum(['get', 'save']),
-        stage: z.string().optional().describe('save: settings | script | script_review | policy_check | beats | audio | assets | visuals | html | sound | render_upload | publish | topic | research | retro | short_variant | note'),
+        stage: z.string().optional().describe('save: settings | script | script_review | policy_check | beats | treatment | storyboard | concepts | audio | assets | visuals | html | sound | render_upload | publish | topic | research | retro | short_variant | note'),
         summary: z.string().max(4000).optional().describe('save: việc đã làm + kết quả của bước (bắt buộc).'),
         data: z.record(z.unknown()).optional().describe('save: dữ liệu cần để làm tiếp mà DB chưa có (thẻ chủ đề, bằng chứng trend, mã nhân vật đã chọn, quyết định cảnh…); ≤ 60 KB, gộp theo key vào data cũ của bước.'),
         replace_data: z.boolean().optional(),
@@ -278,6 +278,14 @@ server.tool(
         review: z.record(z.unknown()).optional().describe('sv_policy_check_v1: review_skeleton của get + reviewer = JSON nguyên văn của reviewer chinh-sach-youtube + round 1–2 + history.'),
         user_override: z.string().trim().min(1).max(4000).optional().describe('Chỉ khi hết 2 vòng chưa pass: trích NGUYÊN VĂN tin nhắn user chấp nhận rủi ro; không tự viết.'),
       }).describe('Kiểm tra chính sách YouTube (29/11/2026, video tạo từ 30/11/2026): sau khi script_review đạt, get = prompt reviewer đã ghép bộ luật YouTube (diễn giải từ Help Center, có mã luật + ngày đọc) + kịch bản + tiêu đề; chạy trong MỘT agent MỚI độc lập, check (mã luật có thật, trích dẫn có thật, verdict khớp), sửa mọi issue block, tối đa 2 vòng; store gắn kết quả vào lời nói + tiêu đề. beat_audio/narration từ chối policy_check_required khi chưa có. Kết quả còn trả made_for_kids, ai_disclosure, ad_suitability cho bước đăng. Docs: docs/short-video/youtube-policy-check.md.'),
+      z.object({
+        action: z.literal('preproduction'),
+        operation: z.enum(['get', 'prompt', 'save', 'review', 'approve']),
+        scope: z.enum(['treatment', 'storyboard', 'concepts']).optional().describe('treatment = kịch bản tổng + kịch bản từng beat + danh sách shot; storyboard = một khung phác thảo cho MỖI shot + asset cần (mã trong kho / mới); concepts = ảnh concept cho asset MỚI. Bắt buộc với prompt/save/review/approve.'),
+        data: z.record(z.unknown()).optional().describe('save: object của phần (treatment {overall_vi, beats[{beat_id, summary_vi, purpose_vi, speech_src, speech_vi, shots[{shot_id, framing_vi, action_vi, emotion_vi}]}]}; storyboard {frames[{shot_id, image_url, caption_vi, flow_prompt_en, needs[{kind, code, status, name_vi}]}]}; concepts {assets[{kind, code, name_vi, note_vi, flow_prompts_en, images[]}]}). Mọi trường *_vi bằng TIẾNG VIỆT có dấu.'),
+        partial: z.boolean().optional().describe('save storyboard/concepts: true = chưa đủ ảnh (điền dần); duyệt thì đòi đủ ảnh.'),
+        user_confirmation: z.string().trim().min(1).max(2000).optional().describe('approve: NGUYÊN VĂN câu user nói duyệt phần này trong chat; không tự viết. Duyệt thường do user bấm nút trên trang duyệt CMS.'),
+      }).describe('Duyệt tiền kỳ bằng tiếng Việt (08/12/2026, video tạo từ 09/12/2026): sau khi chia beat → treatment → storyboard → concepts (asset mới), mỗi phần user duyệt trên MỘT trang CMS. get = trạng thái + dữ liệu + ghi chú "Cần sửa" của user; prompt = prompt tiếng Việt đã ghép dữ liệu video (phần trước phải đã duyệt); save = lưu sau khi code kiểm (đủ beat, lời gốc nguyên văn, đúng một khung mỗi shot, đủ concept cho asset mới, chữ hiển thị là tiếng Việt) rồi trả ask_user DỪNG chờ user duyệt; review = các mục "Cần sửa" (sửa đúng các mục đó, MỘT vòng); approve = chỉ khi user nói duyệt trong chat. Gate: scene_assets manifest/dựng asset/visual từ chối storyboard_approval_required / concepts_approval_required (hoặc *_changed_since_approval) khi chưa duyệt. Ảnh: Google Flow, không được thì Meta AI, hết cả hai thì DỪNG báo user. Docs: docs/short-video/pre-production-review.md.'),
       z.object({
         action: z.literal('hud'),
         operation: z.enum(['get', 'save']),

@@ -1,6 +1,6 @@
 {
   "name": "@biong/short-video-agent-mcp",
-  "version": "2.44.0",
+  "version": "2.45.0",
   "private": true,
   "description": "MCP server cho Cursor agent — short video HyperFrames workflow",
   "type": "module",

@@ -84,6 +84,7 @@ import {
     parseShortVideoResourceApiMessage,
 } from 'helpers/marketingShortVideoResourceApi';
 import VideoSeriesLink from './VideoSeries/VideoSeriesLink';
+import PreProductionReviewDrawer from './PreProduction/PreProductionReviewDrawer';
 
 /** Mặc định tần suất style atlas theo nhóm chủ đề (khớp marketing_sv_atlas_density_group_defaults). */
 const ATLAS_DENSITY_GROUP_DEFAULTS: Record<string, 'none' | 'medium' | 'high' | 'all'> = {
@@ -328,6 +329,7 @@ export default function MarketingWorkflowDrawer({
     const [visualLibraryOpen, setVisualLibraryOpen] = React.useState(false);
     const [copiedStep, setCopiedStep] = React.useState('');
     const [outputs, setOutputs] = React.useState<WorkflowOutputsMap>({});
+    const [preProdOpen, setPreProdOpen] = React.useState(false);
     /** Keyword [key] tách từ từng file prompt — key cache: `${workflow}::${file}`. */
     const [promptKeywordMap, setPromptKeywordMap] = React.useState<Record<string, string[]>>({});
     const promptKeywordCacheRef = React.useRef<Record<string, string[]>>({});
@@ -1725,6 +1727,25 @@ export default function MarketingWorkflowDrawer({
                                             ? 'Cấu hình đã đổi sau khi bạn xác nhận. Báo agent để nạp lại (settings confirm); phần đã làm theo cấu hình cũ có thể phải làm lại.'
                                             : 'Bạn đã xác nhận cấu hình; agent đang dùng cấu hình này.'}
                                 </Alert>
+                            )}
+                            {/* Duyệt tiền kỳ bằng tiếng Việt (08/12/2026): kịch bản tổng + beat, storyboard, ảnh concept asset mới — một trang duyệt. */}
+                            {renderEngine === 'threejs' && Number(shortVideoId) > 0 && ['pending', 'partial', 'approved', 'view'].includes(String(workflowOutputs['__preproduction-state'] || '')) && (
+                                <Alert
+                                    severity={workflowOutputs['__preproduction-state'] === 'approved' ? 'success' : 'info'} sx={{mt: 1.5}}
+                                    action={<Button color="inherit" size="small" onClick={() => setPreProdOpen(true)} sx={{textTransform: 'none', fontWeight: 700}}>Mở trang duyệt</Button>}>
+                                    {workflowOutputs['__preproduction-state'] === 'view'
+                                        ? 'Bản xem thử kịch bản + storyboard (video này không bắt buộc duyệt, không chặn bước nào). Mở để xem.'
+                                        : workflowOutputs['__preproduction-state'] === 'approved'
+                                        ? 'Bạn đã duyệt kịch bản, storyboard và asset mới. Agent đang làm các bước dựng.'
+                                        : workflowOutputs['__preproduction-state'] === 'partial'
+                                            ? 'Bạn đã duyệt một phần. Mở trang duyệt để xem và duyệt phần còn lại (tất cả bằng tiếng Việt).'
+                                            : 'Kịch bản và storyboard của video này cần bạn duyệt trước khi agent dựng asset. Mở trang duyệt để xem (tiếng Việt, có ảnh) và bấm duyệt từng phần.'}
+                                </Alert>
+                            )}
+                            {Number(shortVideoId) > 0 && (
+                                <PreProductionReviewDrawer
+                                    open={preProdOpen} shortVideoId={Number(shortVideoId)} onClose={() => setPreProdOpen(false)}
+                                    onChanged={() => { void fetchWorkflowOutputs(Number(shortVideoId)).then((map) => setOutputs(map || {})); }} />
                             )}
                             {/* Kịch bản (29/11/2026): MỌI lựa chọn ảnh hưởng tới kịch bản ở một chỗ; agent đọc chúng qua MCP script_prompt. */}
                             <Box sx={{mt: 1.5, p: 1.25, border: 1, borderColor: 'divider', borderRadius: 1}}>
