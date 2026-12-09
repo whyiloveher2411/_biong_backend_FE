@@ -9,13 +9,14 @@ import ShortVideoAgentThumbnailPanel from './ShortVideoAgentThumbnailPanel';
 import ShortVideoAgentFacebookSocialCopyPanel from './ShortVideoAgentFacebookSocialCopyPanel';
 import ShortVideoAgentYoutubePanel from './ShortVideoAgentYoutubePanel';
 import ShortVideoAgentPublishedLinksPanel from './ShortVideoAgentPublishedLinksPanel';
+import ShortVideoAgentShortsPanel from './ShortVideoAgentShortsPanel';
 import ShortVideoAgentPostRecordSection from './ShortVideoAgentPostRecordSection';
 import ShortVideoAgentInsightsPanel from './ShortVideoAgentInsightsPanel';
 import MarketingFacebookPreviewPanel from '../MarketingFacebookPreviewPanel';
 import { isAgentVideo2sMode } from './agentVideoVisualMode';
 import type { useAgentVideoContent } from './useAgentVideoContent';
 
-type LeftTabKey = 'content' | 'script' | 'render' | 'thumbnail' | 'facebook' | 'youtube' | 'published' | 'insights';
+type LeftTabKey = 'content' | 'script' | 'render' | 'thumbnail' | 'facebook' | 'youtube' | 'shorts' | 'published' | 'insights';
 
 const LEFT_TABS: { key: LeftTabKey; label: string }[] = [
     { key: 'content', label: 'Content' },
@@ -24,12 +25,13 @@ const LEFT_TABS: { key: LeftTabKey; label: string }[] = [
     { key: 'thumbnail', label: 'Thumbnail' },
     { key: 'facebook', label: 'Facebook' },
     { key: 'youtube', label: 'YouTube' },
+    { key: 'shorts', label: 'Short' },
     { key: 'published', label: 'Đã đăng' },
     { key: 'insights', label: 'Số liệu' },
 ];
 
 /** Video 2s chỉ dùng Script & TTS + các tab đăng video (Thumbnail, Facebook, YouTube, Đã đăng, Số liệu) — ẩn Content và Render. */
-const VIDEO_2S_TAB_KEYS: LeftTabKey[] = ['script', 'thumbnail', 'facebook', 'youtube', 'published', 'insights'];
+const VIDEO_2S_TAB_KEYS: LeftTabKey[] = ['script', 'thumbnail', 'facebook', 'youtube', 'shorts', 'published', 'insights'];
 
 type AgentVideoState = ReturnType<typeof useAgentVideoContent>;
 
@@ -48,6 +50,9 @@ function resolveInitialTabKey(initialTab?: ShortVideoAgentLeftTab): LeftTabKey {
     }
     if (initialTab === 'youtube') {
         return 'youtube';
+    }
+    if (initialTab === 'shorts') {
+        return 'shorts';
     }
     if (initialTab === 'published') {
         return 'published';
@@ -149,6 +154,9 @@ export default function ShortVideoAgentLeftPanel({
                 ) : null}
                 {activeKey === 'youtube' ? (
                     <ShortVideoAgentYoutubePanel state={state} />
+                ) : null}
+                {activeKey === 'shorts' ? (
+                    <ShortVideoAgentShortsPanel state={state} />
                 ) : null}
                 {activeKey === 'published' ? (
                     <ShortVideoAgentPublishedLinksPanel state={state} />
