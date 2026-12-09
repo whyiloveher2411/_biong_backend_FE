@@ -1,6 +1,7 @@
 import SceneAssetBeatSummary from './SceneAssetBeatSummary';
 import StoryV2BeatToolbar from './StoryV2BeatToolbar';
 import StoryV2Preview from './StoryV2Preview';
+import BeatVideoFeedbackPanel from './BeatVideoFeedbackPanel';
 import {beatPreviewPlaybackUpdate} from './timelinePlaybackSync';
 import React from 'react';
 import { keyframes } from '@emotion/react';
@@ -4211,6 +4212,7 @@ export default function ShortVideoAgentBeatRegionEditor({
         || beatRenderStatus === 'processing';
     const beatVideoUrl = String(beatRender?.video_url || '').trim();
     const [beatVideoPreviewOpen, setBeatVideoPreviewOpen] = React.useState(false);
+    const beatFeedbackVideoRef = React.useRef<HTMLVideoElement | null>(null);
     const [renderConfirmOpen, setRenderConfirmOpen] = React.useState(false);
     const videoPreviewRef = React.useRef<WhiteboardBeatVideoPreviewHandle | null>(null);
     const [modelAudioPlaying,setModelAudioPlaying]=React.useState(false);
@@ -6181,13 +6183,14 @@ export default function ShortVideoAgentBeatRegionEditor({
                             {beatVideoPlayUrl ? (
                                 <video
                                     key={beatVideoPlayUrl}
+                                    ref={beatFeedbackVideoRef}
                                     controls
                                     autoPlay
                                     playsInline
                                     src={beatVideoPlayUrl}
                                     style={{
                                         width: '100%',
-                                        maxHeight: '78vh',
+                                        maxHeight: '60vh',
                                         borderRadius: 8,
                                         background: '#000',
                                         display: 'block',
@@ -6199,6 +6202,13 @@ export default function ShortVideoAgentBeatRegionEditor({
                                 <Typography color="text.secondary" sx={{ py: 2 }}>
                                     Chưa có video beat — bấm "Render video beat" trước.
                                 </Typography>
+                            )}
+                            {beatVideoPlayUrl && shortVideoId > 0 && (
+                                <BeatVideoFeedbackPanel
+                                    shortVideoId={shortVideoId}
+                                    beatId={beatId}
+                                    videoRef={beatFeedbackVideoRef}
+                                />
                             )}
                         </DialogContent>
                         <DialogActions sx={{ px: 3, pb: 2 }}>

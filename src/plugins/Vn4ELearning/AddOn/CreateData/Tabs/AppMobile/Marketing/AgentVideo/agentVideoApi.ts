@@ -5574,9 +5574,10 @@ export async function renderWhiteboardAgentBeat(
     skipped_active?: number;
     whiteboard_beat_renders?: Record<string, WhiteboardBeatRenderEntry>;
 }> {
+    // User bấm nút Render = luôn render lại (force), không dùng lại video beat cũ dù HTML không đổi.
     return postJson(
         'plugin/vn4-e-learning/app-mobile/marketing/short-video/render-whiteboard-agent-beat',
-        shortVideoBody(shortVideoId, { beat_id: beatId }),
+        shortVideoBody(shortVideoId, { beat_id: beatId, force: 1 }),
     ) as Promise<JsonResponse & {
         queued?: boolean;
         job_id?: number;
