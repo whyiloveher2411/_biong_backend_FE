@@ -22,10 +22,12 @@ import {
     ToggleButtonGroup,
     Tooltip,
     Typography,
+    alpha,
 } from '@mui/material';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
@@ -98,6 +100,37 @@ const MONTH_NAMES = ['Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5',
 
 function healthOf(item: PlanItem) {
     return HEALTH[item.health?.key ?? 'not_started'];
+}
+
+// Two states that must stand out, each with its own look: published = calm solid green; ready to publish (uploaded, not
+// published yet, even when late) = solid purple with a pulsing glow.
+type Highlight = 'published' | 'ready';
+const HIGHLIGHT: Record<Highlight, { label: string; color: string; bg: string; Icon: typeof WhatshotIcon }> = {
+    published: { label: 'Đã đăng', color: HEALTH.published.color, bg: '#c8e6c9', Icon: CheckCircleIcon },
+    ready: { label: 'Sẵn sàng', color: '#8e24aa', bg: '#f3d9fa', Icon: RocketLaunchIcon },
+};
+
+function highlightOf(item: PlanItem): Highlight | null {
+    const key = item.health?.key;
+    if (key === 'published' || item.progress?.published) {
+        return 'published';
+    }
+    return key === 'ready' || item.progress?.uploaded ? 'ready' : null;
+}
+
+const READY_PULSE = {
+    '@keyframes vpReadyPulse': { '0%, 100%': { boxShadow: '0 0 0 0 rgba(142,36,170,0.55)' }, '50%': { boxShadow: '0 0 0 4px rgba(142,36,170,0.15)' } },
+    animation: 'vpReadyPulse 1.6s ease-in-out infinite',
+    '@media (prefers-reduced-motion: reduce)': { animation: 'none', boxShadow: '0 0 0 3px rgba(142,36,170,0.35)' },
+};
+
+function HighlightRibbon({ kind }: { kind: Highlight }) {
+    const x = HIGHLIGHT[kind];
+    return (
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', columnGap: 0.25, bgcolor: x.color, color: '#fff', fontSize: 10.5, fontWeight: 800, lineHeight: '15px', whiteSpace: 'nowrap' }}>
+            <x.Icon sx={{ fontSize: 12 }} />{x.label}
+        </Box>
+    );
 }
 
 // Topic kind (trend vs evergreen) and video format each get their own mark, separate from the health colour (left border + fill).
@@ -207,6 +240,7 @@ function SeriesLine({ item }: { item: PlanItem }) {
 function VideoChip({ item, onOpen }: { item: PlanItem; onOpen: (item: PlanItem) => void }) {
     const h = healthOf(item);
     const p = item.progress ?? {};
+    const mark = highlightOf(item);
     return (
         <Tooltip
             arrow
@@ -225,24 +259,31 @@ function VideoChip({ item, onOpen }: { item: PlanItem; onOpen: (item: PlanItem) 
                 onDragStart={(e) => { e.dataTransfer.setData('text/plain', String(item.short_video_id)); e.dataTransfer.effectAllowed = 'move'; }}
                 onClick={() => onOpen(item)}
                 sx={{
-                    cursor: 'grab', borderRadius: 1, px: 0.75, py: 0.5, mb: 0.5, bgcolor: h.bg, borderLeft: `3px solid ${h.color}`,
+                    cursor: 'grab', borderRadius: 1, mb: 0.5, overflow: 'hidden',
+                    ...(mark
+                        ? { bgcolor: HIGHLIGHT[mark].bg, border: `2px solid ${HIGHLIGHT[mark].color}` }
+                        : { bgcolor: h.bg, borderLeft: `3px solid ${h.color}` }),
                     // Explainer: dashed teal frame so it reads apart from story videos at a glance.
-                    outline: item.video_format === 'explainer' ? `1.5px dashed ${EXPLAINER_OUTLINE}` : undefined, outlineOffset: -1.5,
+                    outline: !mark && item.video_format === 'explainer' ? `1.5px dashed ${EXPLAINER_OUTLINE}` : undefined, outlineOffset: -1.5,
                     '&:hover': { boxShadow: 1 },
+                    ...(mark === 'ready' ? READY_PULSE : {}),
                 }}
             >
-                <Stack direction="row" alignItems="center" spacing={0.5} sx={{ mb: 0.25 }}>
-                    <MetaBadges item={item} compact />
-                    {item.exists !== false ? <OpenAgentButton videoId={item.short_video_id} /> : null}
-                </Stack>
-                <Typography variant="caption" component="div" noWrap sx={{ fontWeight: 600, lineHeight: 1.3 }}>
-                    {`#${item.short_video_id} ${item.title}`}
-                </Typography>
-                <SeriesLine item={item} />
-                <Typography variant="caption" component="div" noWrap color="text.secondary" sx={{ lineHeight: 1.3, fontSize: 11 }}>
-                    {`${(item.planned_at ?? '').slice(11, 16)} · ${p.current_label ?? 'chưa tính tiến độ'}${p.done !== undefined ? ` (${p.done}/${p.total})` : ''}`}
-                </Typography>
-                <ProgressLine item={item} />
+                {mark ? <HighlightRibbon kind={mark} /> : null}
+                <Box sx={{ px: 0.75, py: 0.5 }}>
+                    <Stack direction="row" alignItems="center" spacing={0.5} sx={{ mb: 0.25 }}>
+                        <MetaBadges item={item} compact />
+                        {item.exists !== false ? <OpenAgentButton videoId={item.short_video_id} /> : null}
+                    </Stack>
+                    <Typography variant="caption" component="div" noWrap sx={{ fontWeight: 600, lineHeight: 1.3 }}>
+                        {`#${item.short_video_id} ${item.title}`}
+                    </Typography>
+                    <SeriesLine item={item} />
+                    <Typography variant="caption" component="div" noWrap color="text.secondary" sx={{ lineHeight: 1.3, fontSize: 11 }}>
+                        {`${(item.planned_at ?? '').slice(11, 16)} · ${p.current_label ?? 'chưa tính tiến độ'}${p.done !== undefined ? ` (${p.done}/${p.total})` : ''}`}
+                    </Typography>
+                    <ProgressLine item={item} />
+                </Box>
             </Box>
         </Tooltip>
     );
@@ -264,6 +305,8 @@ function MonthView({ anchor, data, onOpen, onDrop }: {
         return map;
     }, [data.items]);
     const cadence = new Set(data.settings.weekdays);
+    // The viewer's own date: the server one can lag a day behind when PHP runs in another time zone.
+    const today = ymd(new Date());
     return (
         <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
             <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', bgcolor: 'action.hover' }}>
@@ -278,31 +321,41 @@ function MonthView({ anchor, data, onOpen, onDrop }: {
                     {week.map((day) => {
                         const key = ymd(day);
                         const inMonth = day.getMonth() === anchor.getMonth();
-                        const isToday = key === data.today;
+                        const isToday = key === today;
                         const isCadence = cadence.has(((day.getDay() + 6) % 7) + 1);
                         const items = byDay.get(key) ?? [];
                         return (
                             <Box
                                 key={key}
+                                aria-current={isToday ? 'date' : undefined}
                                 onDragOver={(e) => { e.preventDefault(); setOver(key); }}
                                 onDragLeave={() => setOver((o) => (o === key ? null : o))}
                                 onDrop={(e) => { e.preventDefault(); setOver(null); const id = Number(e.dataTransfer.getData('text/plain')); if (id) { onDrop(id, key); } }}
                                 sx={{
                                     minHeight: 108, p: 0.5, borderTop: 1, borderLeft: 1, borderColor: 'divider',
-                                    bgcolor: over === key ? 'primary.50' : isCadence && inMonth ? 'rgba(25,118,210,0.035)' : undefined,
+                                    bgcolor: over === key ? 'primary.50' : isToday ? (t) => alpha(t.palette.primary.main, 0.1) : isCadence && inMonth ? 'rgba(25,118,210,0.035)' : undefined,
+                                    // Today: thick inner frame (box-shadow, so the drag outline stays free).
+                                    boxShadow: isToday ? (t) => `inset 0 0 0 3px ${t.palette.primary.main}` : undefined,
                                     outline: over === key ? '2px dashed' : undefined, outlineColor: 'primary.main', outlineOffset: -2,
-                                    opacity: inMonth ? 1 : 0.45, minWidth: 0,
+                                    opacity: inMonth || isToday ? 1 : 0.45, minWidth: 0,
                                 }}
                             >
-                                <Typography
-                                    variant="caption"
-                                    sx={{
-                                        display: 'inline-block', mb: 0.5, px: 0.6, borderRadius: 1, fontWeight: isToday ? 700 : 400,
-                                        bgcolor: isToday ? 'primary.main' : undefined, color: isToday ? 'primary.contrastText' : 'text.secondary',
-                                    }}
-                                >
-                                    {day.getDate()}
-                                </Typography>
+                                <Stack direction="row" alignItems="center" flexWrap="wrap" columnGap={0.5} sx={{ mb: 0.5 }}>
+                                    <Typography
+                                        variant="caption"
+                                        sx={{
+                                            display: 'inline-block', minWidth: isToday ? 22 : undefined, textAlign: 'center', px: 0.6, borderRadius: 3, fontWeight: isToday ? 700 : 400,
+                                            bgcolor: isToday ? 'primary.main' : undefined, color: isToday ? 'primary.contrastText' : 'text.secondary',
+                                        }}
+                                    >
+                                        {day.getDate()}
+                                    </Typography>
+                                    {isToday ? (
+                                        <Typography variant="caption" sx={{ fontWeight: 800, color: 'primary.main', fontSize: 10.5, whiteSpace: 'nowrap' }}>
+                                            Hôm nay
+                                        </Typography>
+                                    ) : null}
+                                </Stack>
                                 {items.map((it) => <VideoChip key={it.short_video_id} item={it} onOpen={onOpen} />)}
                             </Box>
                         );
@@ -385,11 +438,13 @@ function ListView({ items, onOpen }: { items: PlanItem[]; onOpen: (item: PlanIte
             <TableBody>
                 {items.map((it) => {
                     const h = healthOf(it);
+                    const mark = highlightOf(it);
                     return (
-                        <TableRow key={it.short_video_id} hover onClick={() => onOpen(it)} sx={{ cursor: 'pointer' }}>
-                            <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                        <TableRow key={it.short_video_id} hover onClick={() => onOpen(it)}
+                            sx={{ cursor: 'pointer', bgcolor: mark ? HIGHLIGHT[mark].bg : undefined }}>
+                            <TableCell sx={{ whiteSpace: 'nowrap', boxShadow: mark ? `inset 5px 0 0 ${HIGHLIGHT[mark].color}` : undefined }}>
                                 <div>{formatPlanned(it.planned_at)}</div>
-                                <Typography variant="caption" color="text.secondary">{daysLeftText(it.health?.days_left)}</Typography>
+                                {mark === 'published' ? null : <Typography variant="caption" color="text.secondary">{daysLeftText(it.health?.days_left)}</Typography>}
                             </TableCell>
                             <TableCell>
                                 <Typography variant="body2">{`#${it.short_video_id} · ${it.title}`}</Typography>
@@ -400,7 +455,14 @@ function ListView({ items, onOpen }: { items: PlanItem[]; onOpen: (item: PlanIte
                                 <Typography variant="caption">{`${it.progress?.current_label ?? 'chưa tính'}${it.progress?.done !== undefined ? ` · ${it.progress.done}/${it.progress.total} bước` : ''}`}</Typography>
                                 <ProgressLine item={it} size="medium" />
                             </TableCell>
-                            <TableCell><Chip size="small" label={h.label} sx={{ bgcolor: h.bg, color: h.color, fontWeight: 600 }} /></TableCell>
+                            <TableCell>
+                                <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap" useFlexGap>
+                                    {mark ? <Box sx={{ borderRadius: 1, overflow: 'hidden', px: 0.75, py: 0.25, bgcolor: HIGHLIGHT[mark].color }}><HighlightRibbon kind={mark} /></Box> : null}
+                                    {/* Keep the health chip when it says something else (e.g. late). */}
+                                    {!mark || (it.health?.key !== 'published' && it.health?.key !== 'ready')
+                                        ? <Chip size="small" label={h.label} sx={{ bgcolor: h.bg, color: h.color, fontWeight: 600 }} /> : null}
+                                </Stack>
+                            </TableCell>
                             <TableCell align="right">{it.exists !== false ? <OpenAgentButton videoId={it.short_video_id} variant="button" /> : null}</TableCell>
                         </TableRow>
                     );
@@ -410,7 +472,8 @@ function ListView({ items, onOpen }: { items: PlanItem[]; onOpen: (item: PlanIte
     );
 }
 
-function DetailDialog({ item, onClose, onChanged }: { item: PlanItem | null; onClose: () => void; onChanged: () => void }) {
+/** `hidden`: the agent video is open on top; the popup steps aside and comes back when that is closed (only the user closes it). */
+function DetailDialog({ item, hidden, onClose, onChanged }: { item: PlanItem | null; hidden: boolean; onClose: () => void; onChanged: () => void }) {
     const [detail, setDetail] = React.useState<PlanDetail | null>(null);
     const [error, setError] = React.useState<string | null>(null);
     const [date, setDate] = React.useState('');
@@ -432,6 +495,22 @@ function DetailDialog({ item, onClose, onChanged }: { item: PlanItem | null; onC
         return () => { alive = false; };
     }, [item]);
 
+    // Back from the agent video: settings / progress may have changed there.
+    const wasHiddenRef = React.useRef(hidden);
+    React.useEffect(() => {
+        const wasHidden = wasHiddenRef.current;
+        wasHiddenRef.current = hidden;
+        if (!item || hidden || !wasHidden) {
+            return undefined;
+        }
+        let alive = true;
+        refreshPlanItem(item.short_video_id).then(
+            (d) => { if (alive) { setDetail(d); } },
+            () => { /* keep what is shown */ },
+        );
+        return () => { alive = false; };
+    }, [hidden, item]);
+
     if (!item) {
         return null;
     }
@@ -448,7 +527,7 @@ function DetailDialog({ item, onClose, onChanged }: { item: PlanItem | null; onC
     };
 
     return (
-        <Dialog open onClose={onClose} maxWidth="md" fullWidth sx={{ zIndex: 1400 }}>
+        <Dialog open={!hidden} onClose={onClose} maxWidth="md" fullWidth sx={{ zIndex: 1400 }}>
             <DialogTitle sx={{ pr: 6 }}>
                 <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
                     <span>{`#${item.short_video_id} · ${current.title}`}</span>
@@ -456,7 +535,7 @@ function DetailDialog({ item, onClose, onChanged }: { item: PlanItem | null; onC
                     <Box sx={{ bgcolor: '#fff', borderRadius: 1, px: 0.25 }}><MetaBadges item={current} /></Box>
                 </Stack>
                 <Typography variant="caption" component="div" sx={{ opacity: 0.85 }}>
-                    {`Đăng dự kiến ${formatPlanned(current.planned_at)} (${daysLeftText(current.health?.days_left)}) · ${FORMAT_NAMES[current.video_format] ?? current.video_format}`}
+                    {`Đăng dự kiến ${formatPlanned(current.planned_at)} ${highlightOf(current) === 'published' ? '' : ` (${daysLeftText(current.health?.days_left)})`} · ${FORMAT_NAMES[current.video_format] ?? current.video_format}`}
                 </Typography>
             </DialogTitle>
             <DialogContent dividers>
@@ -558,7 +637,7 @@ function DetailDialog({ item, onClose, onChanged }: { item: PlanItem | null; onC
                 <Button onClick={onClose} sx={{ textTransform: 'none' }}>Đóng</Button>
                 {current.exists !== false ? (
                     <Button variant="contained" startIcon={<OpenInNewIcon fontSize="small" />} sx={{ textTransform: 'none' }}
-                        onClick={() => { onClose(); openAgent(item.short_video_id); }}>
+                        onClick={() => openAgent(item.short_video_id)}>
                         Mở agent video (cấu hình + preview)
                     </Button>
                 ) : null}
@@ -771,7 +850,10 @@ export default function VideoPlanCalendar({ active = true, agentDrawer = 'own' }
                     <Box sx={{ flex: 1 }} />
                     {(Object.keys(HEALTH) as (keyof typeof HEALTH)[]).map((k) => (
                         <Chip key={k} size="small" label={`${HEALTH[k].label}${counts[k] ? ` · ${counts[k]}` : ''}`}
-                            sx={{ bgcolor: HEALTH[k].bg, color: HEALTH[k].color, fontWeight: 600 }} />
+                            icon={k === 'published' || k === 'ready' ? React.createElement(HIGHLIGHT[k].Icon) : undefined}
+                            sx={k === 'published' || k === 'ready'
+                                ? { bgcolor: HIGHLIGHT[k].color, color: '#fff', fontWeight: 700, '& .MuiChip-icon': { color: '#fff', fontSize: 14 } }
+                                : { bgcolor: HEALTH[k].bg, color: HEALTH[k].color, fontWeight: 600 }} />
                     ))}
                     <Button size="small" variant="outlined" startIcon={<VideoLibraryOutlinedIcon fontSize="small" />} sx={{ textTransform: 'none' }}
                         onClick={() => setSearchParams(setVideoSeriesDrawer(searchParams, '1'))}>
@@ -807,7 +889,7 @@ export default function VideoPlanCalendar({ active = true, agentDrawer = 'own' }
                 {data ? <SettingsBox settings={data.settings} onSaved={reload} /> : null}
                 {data ? <Batches batches={data.batches} /> : null}
             </Stack>
-            <DetailDialog item={selected} onClose={() => setSelected(null)} onChanged={reload} />
+            <DetailDialog item={selected} hidden={Boolean(agentVideoId)} onClose={() => setSelected(null)} onChanged={reload} />
             {agentDrawer === 'own' && seriesOpen ? (
                 <React.Suspense fallback={null}>
                     <MarketingVideoSeriesDrawer open onClose={() => setSearchParams(setVideoSeriesDrawer(searchParams, null), { replace: true })} />
