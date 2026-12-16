@@ -51,6 +51,7 @@ import {
 import VideoSeriesLink from '../VideoSeries/VideoSeriesLink';
 import VideoLibraryOutlinedIcon from '@mui/icons-material/VideoLibraryOutlined';
 import { isVideoSeriesDrawerOpen, setVideoSeriesDrawer } from '../VideoSeries/videoSeriesUrl';
+import StorageCleanupButton from '../StorageCleanupButton';
 import {
     FORMAT_NAMES,
     HEALTH,
@@ -863,6 +864,7 @@ export default function VideoPlanCalendar({ active = true, agentDrawer = 'own' }
                         onClick={() => { refreshedRef.current.clear(); setData((d) => (d ? { ...d, items: d.items.map((x) => ({ ...x, progress_at: null })) } : d)); }}>
                         Cập nhật tiến độ
                     </Button>
+                    <StorageCleanupButton />
                 </Stack>
                 <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
                     <Typography variant="caption" color="text.secondary">Ký hiệu:</Typography>

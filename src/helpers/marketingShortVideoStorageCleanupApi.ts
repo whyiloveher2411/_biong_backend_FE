@@ -61,3 +61,28 @@ export async function getShortVideoStorageCleanupStatus(): Promise<StorageCleanu
 
     return result && typeof result === 'object' ? result : {};
 }
+
+export type StorageCleanupPreview = {
+    success?: boolean;
+    message?: string | { content?: string };
+    total_bytes: number;
+    total_human: string;
+    kinds: Partial<Record<'intermediate' | 'duplicate' | 'short-work' | 'publish-copy' | 'posted' | 'orphan', string>>;
+    videos: { id: number; size: string }[];
+};
+
+/** Chạy thử: tổng dung lượng sẽ xóa (không xóa gì). */
+export async function getShortVideoStorageCleanupPreview(): Promise<StorageCleanupPreview> {
+    const result = (await ajax({
+        url: `${STORAGE_CLEANUP_BASE}/preview`,
+        method: 'POST',
+        data: {},
+        loading: false,
+    })) as StorageCleanupPreview;
+
+    if (!result?.success) {
+        throw new Error(parseShortVideoApiMessage(result?.message, 'Không tính được dung lượng sẽ dọn'));
+    }
+
+    return result;
+}
