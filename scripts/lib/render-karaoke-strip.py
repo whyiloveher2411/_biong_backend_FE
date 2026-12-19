@@ -69,7 +69,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--caption-font", default="")
     # Kiểu chữ: strip = dải karaoke cả câu (mặc định); pop = 1–3 từ to, hiện dần theo giọng, tên bộ phận / số đổi màu
     # (explainer dựng dần, 27/11/2026). --keywords: JSON list cụm từ luôn tô màu (ngoài cụm sau "đó chính là" và số).
-    parser.add_argument("--style", choices=["strip", "pop"], default="strip")
+    parser.add_argument("--style", choices=["strip", "pop", "short"], default="strip")
     parser.add_argument("--keywords", default="")
     return parser.parse_args()
 
@@ -261,6 +261,50 @@ def blocks_from_beat_parts(beat: dict, start: float, dur: float) -> list[dict]:
     return blocks
 
 
+# Beat dài (explainer: một beat cả đoạn) không in nguyên đoạn: chia theo câu / dấu phẩy.
+STRIP_SPLIT_OVER = 14  # khối ngắn hơn giữ nguyên
+STRIP_MAX_WORDS = 14
+
+
+def split_long_block(block: dict) -> list[dict]:
+    tokens = block["tokens"]
+    if len(tokens) <= STRIP_SPLIT_OVER:
+        return [block]
+    sentences: list[list[dict]] = [[]]
+    for tok in tokens:
+        sentences[-1].append(tok)
+        if tok["text"][-1:] in ".!?…":
+            sentences.append([])
+    groups: list[list[dict]] = []
+    for sent in filter(None, sentences):
+        # câu quá dài: cắt ở dấu phẩy gần giữa nhất, không có thì cắt đôi
+        parts = [sent]
+        while any(len(x) > STRIP_MAX_WORDS for x in parts):
+            i = next(i for i, x in enumerate(parts) if len(x) > STRIP_MAX_WORDS)
+            x, half = parts[i], len(parts[i]) / 2
+            commas = [k + 1 for k in range(3, len(x) - 4) if x[k]["text"][-1:] in ",;:"]
+            cut = min(commas, key=lambda k: abs(k - half)) if commas else int(round(half))
+            parts[i:i + 1] = [x[:cut], x[cut:]]
+        for part in parts:
+            if groups and len(groups[-1]) + len(part) <= STRIP_MAX_WORDS:
+                groups[-1] = groups[-1] + part
+            else:
+                groups.append(part)
+    out = []
+    for i, group in enumerate(groups):
+        g_start = 0.0 if i == 0 else group[0]["relStart"]
+        g_end = block["dur"] if i == len(groups) - 1 else groups[i + 1][0]["relStart"]
+        g_end = max(g_end, g_start + 0.05)
+        out.append({
+            "start": block["start"] + g_start,
+            "end": block["start"] + g_end,
+            "dur": g_end - g_start,
+            "tokens": [{"text": t["text"], "relStart": max(0.0, t["relStart"] - g_start),
+                        "relEnd": max(0.0, t["relEnd"] - g_start)} for t in group],
+        })
+    return out
+
+
 def blocks_from_beats(beats: list[dict]) -> list[dict]:
     blocks = []
     for beat in beats:
@@ -286,7 +330,9 @@ def blocks_from_beats(beats: list[dict]) -> list[dict]:
             s = max(0.0, min(dur, s))
             e = max(s, min(dur, e))
             block_tokens.append({"text": token, "relStart": s, "relEnd": e})
-        blocks.append({"start": start, "end": start + dur, "dur": dur, "tokens": block_tokens})
+        block = {"start": start, "end": start + dur, "dur": dur, "tokens": block_tokens}
+        # pop tự chia 1–3 từ
+        blocks.extend(split_long_block(block))
     return blocks
 
 
@@ -413,6 +459,71 @@ def render_pop_state(path, block, layout, active, args, font, band_h):
 
 
 # ---------------------------------------------------------------------------
+# Short captions (style=short, video dọc): như social-publish/short-overlays.py — IN HOA, 2–3 từ,
+# từ đang đọc màu vàng, viền đen dày.
+# ---------------------------------------------------------------------------
+
+SHORT_KEY = (255, 214, 0, 255)
+SHORT_FONT = "/System/Library/Fonts/Supplemental/Arial Black.ttf"  # thiếu vài dấu tiếng Việt
+
+
+def short_blocks(blocks: list[dict]) -> list[dict]:
+    out: list[dict] = []
+    for block in blocks:
+        if block.get("style") == "caption" or not block.get("tokens"):
+            out.append(block)
+            continue
+        toks = block["tokens"]
+        chunks, cur = [], []
+        for i, tok in enumerate(toks):
+            cur.append(tok)
+            nxt = toks[i + 1] if i + 1 < len(toks) else None
+            gap = nxt["relStart"] - tok["relEnd"] if nxt else 9
+            if len(cur) >= 3 or tok["text"][-1:] in ".,?!;:…" or gap > 0.3:
+                chunks.append(cur)
+                cur = []
+        if cur:
+            chunks.append(cur)
+        for ci, ch in enumerate(chunks):
+            start = ch[0]["relStart"]
+            nxt = chunks[ci + 1][0]["relStart"] if ci + 1 < len(chunks) else block["dur"]
+            end = max(start + 0.05, min(nxt, ch[-1]["relEnd"] + 0.45))
+            tokens = []
+            for wi, t in enumerate(ch):
+                # tô vàng từ đầu từ này tới đầu từ sau
+                w_end = ch[wi + 1]["relStart"] if wi + 1 < len(ch) else end
+                tokens.append({"text": t["text"].strip().upper(), "relStart": max(0.0, t["relStart"] - start),
+                               "relEnd": max(0.0, w_end - start)})
+            out.append({"start": block["start"] + start, "end": block["start"] + end, "dur": end - start,
+                        "tokens": tokens, "style": "short"})
+    return out
+
+
+def render_short_state(path, block, active, args, font, band_h):
+    img = Image.new("RGBA", (args.width, band_h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    words = [t["text"] for t in block["tokens"]]
+    line = " ".join(words)
+    scale = args.width / 1080
+    file = SHORT_FONT if os.path.isfile(SHORT_FONT) and all(ord(c) <= 0x24F or c in "…’‘“”—–" for c in line) else font.path
+    size = args.font_size
+    while True:
+        fnt = ImageFont.truetype(file, size)
+        if d.textlength(line, font=fnt) <= args.width - 200 * scale or size <= 30:
+            break
+        size -= 4
+    space = d.textlength(" ", font=fnt)
+    x = (args.width - sum(d.textlength(w, font=fnt) for w in words) - space * (len(words) - 1)) / 2
+    asc, desc = fnt.getmetrics()
+    y = (band_h - asc - desc) / 2
+    for i, w in enumerate(words):
+        d.text((x, y), w, font=fnt, fill=SHORT_KEY if i == active else (255, 255, 255, 255),
+               stroke_width=max(3, round(9 * scale)), stroke_fill=(0, 0, 0, 255))
+        x += d.textlength(w, font=fnt) + space
+    img.save(path, "PNG")
+
+
+# ---------------------------------------------------------------------------
 # Layout / render
 # ---------------------------------------------------------------------------
 
@@ -504,6 +615,9 @@ def render_state(path, block, layout, active, args, font, band_h, empty=False, c
         return
     if block.get("style") == "caption":
         render_caption_state(path, layout, args, font_for(block, font, caption_font), band_h)
+        return
+    if block.get("style") == "short":
+        render_short_state(path, block, active, args, font, band_h)
         return
     if block.get("style") == "pop":
         render_pop_state(path, block, layout, active, args, font, band_h)
@@ -610,6 +724,9 @@ def main() -> int:
                 extra = []
         blocks = pop_blocks(blocks, extra)
         args.max_line_width = int(args.width * 0.86)
+
+    if args.style == "short":
+        blocks = short_blocks(blocks)
 
     temp_dir = tempfile.mkdtemp(prefix="karaoke-strip-")
     empty_png = os.path.join(temp_dir, "empty.png")
