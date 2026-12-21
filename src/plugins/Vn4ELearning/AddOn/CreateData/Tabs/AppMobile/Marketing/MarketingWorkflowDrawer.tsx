@@ -617,8 +617,8 @@ export default function MarketingWorkflowDrawer({
     const explainerArc: 'build_up' | 'anatomy' | 'compare' = (['build_up', 'anatomy', 'compare'] as const).find((arc) => arc === effectiveChoiceValues['explainer-arc'])
         || (['anatomy', 'compare'] as const).find((arc) => arc === workflowOutputs['__explainer-arc-resolved'])
         || 'build_up';
-    const explainerLook: 'toon' | 'real' | 'craft' = (['toon', 'real', 'craft'] as const).find((look) => look === effectiveChoiceValues['explainer-look'])
-        || (['toon', 'craft'] as const).find((look) => look === workflowOutputs['__explainer-look-resolved'])
+    const explainerLook: 'toon' | 'real' | 'craft' | 'toy' = (['toon', 'real', 'craft', 'toy'] as const).find((look) => look === effectiveChoiceValues['explainer-look'])
+        || (['toon', 'craft', 'toy'] as const).find((look) => look === workflowOutputs['__explainer-look-resolved'])
         || 'real';
     /** Bối cảnh explainer (12/12/2026): real (mặc định) | clean (chỉ sàn sáng + trời ảnh thật, chỉ khi user chọn). */
     const explainerScene: 'real' | 'clean' = (['real', 'clean'] as const).find((scene) => scene === effectiveChoiceValues['explainer-scene'])
@@ -1716,6 +1716,7 @@ export default function MarketingWorkflowDrawer({
                                             <ToggleButton value="toon">Hoạt hình phẳng có viền</ToggleButton>
                                             <ToggleButton value="real">Chân thực (PBR)</ToggleButton>
                                             <ToggleButton value="craft">Bàn thủ công</ToggleButton>
+                                            <ToggleButton value="toy">Đồ chơi pastel</ToggleButton>
                                         </ToggleButtonGroup>
                                     </Stack>
                                     <Stack direction={{xs: 'column', sm: 'row'}} alignItems={{xs: 'flex-start', sm: 'center'}} gap={1} sx={{mt: 1}}>
