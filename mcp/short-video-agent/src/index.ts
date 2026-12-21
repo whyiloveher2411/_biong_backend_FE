@@ -342,7 +342,7 @@ server.tool(
         }).optional(),
       }),
       z.object({ action: z.literal('save_visual'), mark_id: z.string().min(1), image_prompt: z.string().min(1) }),
-      z.object({ action: z.literal('beat_audio'), beat_ids: z.array(z.string().min(1)).length(1) }),
+      z.object({ action: z.literal('beat_audio'), beat_ids: z.array(z.string().min(1)).min(1).max(50) }),
       z.object({
         action: z.literal('prepare_beat_html'),
         beat_id: z.string().min(1),

@@ -13,7 +13,7 @@ import {
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { useFloatingMessages } from 'hook/useFloatingMessages';
-import type { SocialPublishBlock, SocialPublishPost } from './agentVideoApi';
+import type { SocialPublishBlock, SocialPublishExtras, SocialPublishPost } from './agentVideoApi';
 import { WorkflowSection } from './workflowPanelSection';
 
 /**
@@ -94,6 +94,32 @@ function TextBlock({ label, text }: { label: string; text?: string }) {
     );
 }
 
+function extrasText(extras?: SocialPublishExtras): string {
+    if (!extras) {
+        return '';
+    }
+    const lines: string[] = [];
+    const end = extras.end_screen;
+    if (end) {
+        lines.push(`Màn hình kết thúc: ${end.skip_reason ? `bỏ qua (${end.skip_reason})` : `${end.start ?? ''} ${(end.elements ?? []).join(', ')}`}`);
+    }
+    (extras.cards ?? []).forEach((c) => lines.push(`Thẻ ${c.at ?? ''}: ${c.type ?? ''} ${c.target ?? ''}`));
+    (extras.quizzes ?? []).forEach((q) => {
+        const answers = (q.answers ?? []).map((a, i) => (i === q.correct ? `✓ ${a}` : a)).join(' | ');
+        lines.push(`Câu đố ${q.at ?? ''}: ${q.question ?? ''} [${answers}]`);
+    });
+    if (extras.skip?.cards) {
+        lines.push(`Thẻ: bỏ qua (${extras.skip.cards})`);
+    }
+    if (extras.skip?.quizzes) {
+        lines.push(`Câu đố: bỏ qua (${extras.skip.quizzes})`);
+    }
+    if (extras.subtitles) {
+        lines.push(`Phụ đề: ${extras.subtitles}`);
+    }
+    return lines.join('\n');
+}
+
 function PostRecord({ post }: { post: SocialPublishPost }) {
     const published = post.status === 'published';
     const settings = ([
@@ -155,6 +181,7 @@ function PostRecord({ post }: { post: SocialPublishPost }) {
             <TextBlock label="Tags" text={post.tags?.join(', ')} />
             <TextBlock label="Hashtags" text={post.hashtags?.join(' ')} />
             <TextBlock label="Comment đầu" text={post.first_comment} />
+            <TextBlock label="Công cụ tương tác" text={extrasText(post.extras)} />
 
             {settings.length > 0 ? (
                 <Box sx={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 1.5, rowGap: 0.25 }}>

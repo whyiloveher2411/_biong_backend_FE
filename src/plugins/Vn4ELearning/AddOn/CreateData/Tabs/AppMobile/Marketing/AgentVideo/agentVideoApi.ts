@@ -2005,6 +2005,15 @@ export type SocialPublishLink = {
 };
 
 /** Bản đăng đầy đủ của một nền tảng (scripts/social-publish/save-post.php). */
+/** Công cụ tương tác của video YouTube (scripts/social-publish/youtube-extras.php). */
+export type SocialPublishExtras = {
+    end_screen?: { start?: string; elements?: string[]; skip_reason?: string };
+    cards?: { at?: string; type?: string; target?: string; teaser?: string }[];
+    quizzes?: { at?: string; question?: string; answers?: string[]; correct?: number; explanation?: string }[];
+    subtitles?: string;
+    skip?: { cards?: string; quizzes?: string };
+};
+
 export type SocialPublishPost = {
     status?: 'draft' | 'published' | string;
     title?: string;
@@ -2028,6 +2037,7 @@ export type SocialPublishPost = {
     kind?: string;
     related_video?: string;
     end_text?: string;
+    extras?: SocialPublishExtras;
     url?: string;
     post_id?: string;
     note?: string;
