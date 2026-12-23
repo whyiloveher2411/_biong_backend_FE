@@ -64,7 +64,6 @@ import MarketingImageToWhiteboardDrawer from './MarketingImageToWhiteboardDrawer
 import WhiteboardTransitionManagerDrawer from './WhiteboardTransitionManagerDrawer';
 import AudioScriptStyleManagerDrawer from './AudioScriptStyleManagerDrawer';
 import StorageCleanupButton from './StorageCleanupButton';
-import BeatViewersButton from './BeatViewersButton';
 
 const MARKETING_VIEW_PARAM = 'marketing_view';
 
@@ -867,7 +866,6 @@ export default function Marketing({ data }: { data: CreatePostTypeData }) {
                                 >
                                     Script Style
                                 </Button>
-                                <BeatViewersButton />
                                 <StorageCleanupButton />
                             </Stack>
                         </>

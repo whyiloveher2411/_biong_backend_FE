@@ -23,6 +23,7 @@ import ShortVideoAgentBeatImageEditDrawer from './ShortVideoAgentBeatImageEditDr
 import ShortVideoAgentBeatInfoDrawer from './ShortVideoAgentBeatInfoDrawer';
 import ShortVideoAgentHeadlessPreview from './ShortVideoAgentHeadlessPreview';
 import { useAgentVideoContent } from './useAgentVideoContent';
+import BeatViewersButton from '../BeatViewersButton';
 import type { ShortVideoAgentLeftTab } from 'helpers/shortVideoAgentVideoDrawerUrl';
 import {
     canPlaybackPreviewSource,
@@ -640,6 +641,7 @@ function ShortVideoAgentVideoSession({
             >
                 Quản lý model 3D
             </Button>
+            <BeatViewersButton sx={HEADER_BTN_SX} />
             <Button size="small" variant="contained" color="info" sx={HEADER_BTN_SX} onClick={()=>setSoundLibraryOpen(true)}>Thư viện âm thanh</Button><SoundLibraryDrawer open={soundLibraryOpen} onClose={()=>setSoundLibraryOpen(false)}/>
             <Button size="small" variant="contained" color="info" sx={HEADER_BTN_SX} onClick={()=>setVisualLibraryOpen(true)}>Thư viện hình ảnh</Button><VisualLibraryDrawer open={visualLibraryOpen} onClose={()=>setVisualLibraryOpen(false)}/>
             <Button

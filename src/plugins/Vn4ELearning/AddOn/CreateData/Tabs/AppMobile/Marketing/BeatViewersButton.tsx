@@ -3,6 +3,7 @@ import {
     Alert, Badge, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle,
     Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material';
+import type { SxProps, Theme } from '@mui/material/styles';
 import PreviewOutlinedIcon from '@mui/icons-material/PreviewOutlined';
 import { ajax } from 'hook/useApi';
 
@@ -23,7 +24,7 @@ type BeatViewerList = { success?: boolean; max: number; idle_minutes: number; vi
 const duration = (sec: number) => (sec < 60 ? `${sec} giây` : `${Math.floor(sec / 60)} phút`);
 
 /** "Trình xem thử": các Chrome xem thử beat (beat-live.mjs) đang mở trên máy, của video và beat nào. */
-export default function BeatViewersButton() {
+export default function BeatViewersButton({ sx }: { sx?: SxProps<Theme> }) {
     const [open, setOpen] = React.useState(false);
     const [data, setData] = React.useState<BeatViewerList | null>(null);
     const [error, setError] = React.useState<string | null>(null);
@@ -54,13 +55,14 @@ export default function BeatViewersButton() {
 
     return (
         <>
-            <Badge badgeContent={viewers.length} color="primary" sx={{ flexShrink: 0 }}>
+            <Badge badgeContent={viewers.length} color="error" sx={{ flexShrink: 0 }}>
                 <Button
                     size="small"
-                    variant="outlined"
+                    variant="contained"
+                    color="info"
                     startIcon={<PreviewOutlinedIcon fontSize="small" />}
                     onClick={() => setOpen(true)}
-                    sx={{ textTransform: 'none' }}
+                    sx={sx}
                 >
                     Trình xem thử
                 </Button>
