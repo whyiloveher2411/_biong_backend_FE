@@ -473,7 +473,7 @@ function ListView({ items, onOpen }: { items: PlanItem[]; onOpen: (item: PlanIte
     );
 }
 
-/** `hidden`: the agent video is open on top; the popup steps aside and comes back when that is closed (only the user closes it). */
+/** `hidden`: the agent video is open on top; the popup steps aside (closing that drawer returns to the calendar, not here). */
 function DetailDialog({ item, hidden, onClose, onChanged }: { item: PlanItem | null; hidden: boolean; onClose: () => void; onChanged: () => void }) {
     const [detail, setDetail] = React.useState<PlanDetail | null>(null);
     const [error, setError] = React.useState<string | null>(null);
@@ -495,22 +495,6 @@ function DetailDialog({ item, hidden, onClose, onChanged }: { item: PlanItem | n
         );
         return () => { alive = false; };
     }, [item]);
-
-    // Back from the agent video: settings / progress may have changed there.
-    const wasHiddenRef = React.useRef(hidden);
-    React.useEffect(() => {
-        const wasHidden = wasHiddenRef.current;
-        wasHiddenRef.current = hidden;
-        if (!item || hidden || !wasHidden) {
-            return undefined;
-        }
-        let alive = true;
-        refreshPlanItem(item.short_video_id).then(
-            (d) => { if (alive) { setDetail(d); } },
-            () => { /* keep what is shown */ },
-        );
-        return () => { alive = false; };
-    }, [hidden, item]);
 
     if (!item) {
         return null;
@@ -752,6 +736,17 @@ export default function VideoPlanCalendar({ active = true, agentDrawer = 'own' }
     const closeAgent = React.useCallback(() => {
         setSearchParams(clearShortVideoAgentSearchParams(searchParams), { replace: true });
     }, [searchParams, setSearchParams]);
+    // Closing the agent video (by this calendar or by its host) goes back to the calendar: drop the detail popup under it
+    // and reload, since settings / progress may have changed there.
+    const hadAgentRef = React.useRef(Boolean(agentVideoId));
+    React.useEffect(() => {
+        const hadAgent = hadAgentRef.current;
+        hadAgentRef.current = Boolean(agentVideoId);
+        if (hadAgent && !agentVideoId) {
+            setSelected(null);
+            setNonce((n) => n + 1);
+        }
+    }, [agentVideoId]);
     const refreshedRef = React.useRef(new Set<number>());
     // Series screen (?video_series): in 'host' mode the short video list already renders it from the same URL param.
     const seriesOpen = isVideoSeriesDrawerOpen(searchParams);

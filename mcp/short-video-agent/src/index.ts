@@ -396,12 +396,9 @@ server.tool(
       z.object({ action: z.literal('sfx_library'), operation: z.enum(['search', 'freesound']), query: z.string().min(1).max(200), category: z.enum(['foley', 'emotion', 'ambience']).optional(), need_sec: z.number().positive().optional() }).describe('Chỉ đọc: tìm trong thư viện SFX (điểm, giấy phép, onset/peak) hoặc thử Freesound.'),
       z.object({
         action: z.literal('save_bgm'),
-        segments: z.array(z.object({
-          id: z.string().min(1), title: z.string().min(1),
-          download_url: z.string().url(), duration_sec: z.number().positive(),
-          provider: z.literal('mixkit'), volume: z.number().min(0.05).max(1.5),
-        })).min(1).max(50),
-      }).describe('Lưu BGM cấp video, bật nhạc nền và trả bgm_clips + timeline_source để xác minh track timeline. Không thêm BGM vào clips SFX.'),
+        style: z.enum(['calm', 'bright', 'curious']).optional(),
+        seed: z.number().int().positive().optional(),
+      }).describe('Nhạc nền DỰNG BẰNG CODE (23/12/2026, user quyết định: cấm mọi nhạc tải về / tìm trên internet). CMS tự soạn một bản riêng cho video (style calm|bright|curious, seed mặc định = id video), bật nhạc nền, trả bgm_clips + timeline_source. Không truyền link hay file nhạc nào.'),
     ]),
   },
   async ({ short_video_id, step: { action, ...input } }) => video3dRequest(action, input, short_video_id)
@@ -471,7 +468,7 @@ server.tool(
 
 server.tool(
   'short_video_get_context',
-  'Lấy creative brief + audio_script/audio_file + agent_workflow + production_playbook.media_assets (Pexels stock + Pixabay BGM MCP). Trả workflow_mode, agent_tts_platforms, tts_chain (đã lọc theo user chọn).',
+  'Lấy creative brief + audio_script/audio_file + agent_workflow + production_playbook.media_assets (Pexels stock; nhạc nền chỉ dựng bằng code). Trả workflow_mode, agent_tts_platforms, tts_chain (đã lọc theo user chọn).',
   {
     short_video_id: z.number().int().positive().describe('ID short video trong spacedev_app_short_video'),
   },
@@ -747,29 +744,6 @@ server.tool(
     };
     if (args.limit !== undefined) query.limit = args.limit;
     const result = await apiRequest('search-meme-sound', { query });
-    return {
-      content: [{ type: 'text', text: formatJson(result) }],
-    };
-  }
-);
-
-server.tool(
-  'short_video_search_bgm',
-  'Tìm nhạc nền (Pixabay Audio API nếu có quyền; fallback Mixkit URL MP3 trực tiếp) — BGM chain: trả nhiều candidate (limit=8), agent tải bgm_1.mp3, bgm_2.mp3… cùng mood rồi chạy wire-bgm-chain.mjs. Cấm min_duration_sec=totalVideoSec và cấm loop.',
-  {
-    query: z.string().min(1).describe('Mood/genre: lofi ambient, soft corporate, cinematic...'),
-    min_duration_sec: z.number().positive().optional().describe('Lọc track ngắn hơn tổng video (giây)'),
-    limit: z.number().int().positive().max(15).optional(),
-  },
-  async (args) => {
-    const query: Record<string, string | number> = {
-      query: args.query,
-    };
-    if (args.min_duration_sec !== undefined) {
-      query.min_duration_sec = args.min_duration_sec;
-    }
-    if (args.limit !== undefined) query.limit = args.limit;
-    const result = await apiRequest('search-bgm', { query });
     return {
       content: [{ type: 'text', text: formatJson(result) }],
     };
